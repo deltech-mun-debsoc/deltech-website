@@ -1,13 +1,18 @@
 import Link from "next/link"
 import { notFound } from "next/navigation"
 import { prisma } from "@/lib/prisma"
-import { Badge } from "@/components/ui/badge"
 import { Separator } from "@/components/ui/separator"
 import { cn } from "@/lib/utils"
 import { buttonVariants } from "@/components/ui/button"
 import { QRBlock } from "./_components/qr-block"
 import { STRINGS } from "@/content/strings"
 import { getContent } from "@/lib/settings"
+import { s3Config } from "@/lib/media/s3"
+import { externalPaymentUrl } from "@/lib/payments/public-link"
+import { MANUAL_PAYMENT_PROVIDERS } from "@/lib/payments/proof"
+import { ProofUpload } from "./_components/proof-upload"
+
+export const metadata = { robots: { index: false, follow: false }, referrer: "no-referrer" }
 
 export default async function PayPage(props: {
   params: Promise<{ token: string }>
@@ -38,7 +43,7 @@ export default async function PayPage(props: {
   // money had gone somewhere or whether they were registered at all.
   if (!delegate) notFound()
 
-  if (!delegate.payment) {
+  if (!delegate.payment || !delegate.allotment?.emailSentAt) {
     return (
       <div className="paper-grid grid min-h-svh place-items-center px-4 py-20">
         <div className="editorial-card w-full max-w-md p-8 text-center">
@@ -67,6 +72,12 @@ export default async function PayPage(props: {
     ["PAID", "OFFLINE", "COMPED"].includes(payment.status) ||
     delegate.status === "CONFIRMED"
 
+  const externalLink = externalPaymentUrl(payment.paymentLink)
+  const proofForm = externalPaymentUrl(content.paymentProofUrl)
+  const maySubmitProof = !isPaid && MANUAL_PAYMENT_PROVIDERS.includes(payment.provider) &&
+    ["ALLOTTED", "PAYMENT_SENT"].includes(delegate.status)
+  const uploadEnabled = maySubmitProof && !!s3Config()
+
   // UPI intent string, only built when provider is upi_qr
   const upiString =
     payment.provider === "upi_qr"
@@ -76,7 +87,7 @@ export default async function PayPage(props: {
           if (!vpa || !payeeName) return null
           return (
             `upi://pay?pa=${encodeURIComponent(vpa)}&pn=${encodeURIComponent(payeeName)}` +
-            `&am=${payment.amountInr.toFixed(2)}&tn=${encodeURIComponent(delegate.publicToken)}&cu=INR`
+            `&am=${payment.amountInr.toFixed(2)}&tn=${encodeURIComponent("DelTech MUN fee")}&cu=INR`
           )
         })()
       : null
@@ -99,7 +110,7 @@ export default async function PayPage(props: {
         {/* Header */}
         <div>
           <p className="eyebrow">Your allotment</p>
-          <h2 className="mt-3 font-heading text-3xl">Review before paying</h2>
+          <h2 className="mt-3 font-heading text-3xl">{isPaid ? "Payment received" : "Review before paying"}</h2>
         </div>
 
         <Separator />
@@ -122,69 +133,53 @@ export default async function PayPage(props: {
 
         {/* Amount */}
         <div className="flex items-end justify-between">
-          <span className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">Amount due</span>
+          <span className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">{isPaid ? "Fee" : "Amount due"}</span>
           <span className="font-heading text-4xl">₹{payment.amountInr.toLocaleString("en-IN")}</span>
         </div>
 
         <Separator />
 
-        {isPaid ? (
-          <div className="flex flex-col items-center gap-3 py-4">
-            <Badge className="text-sm">Payment Confirmed</Badge>
-            <p className="text-center text-sm text-muted-foreground">
-              Your payment has been received. You&apos;re all set!
-            </p>
-          </div>
-        ) : payment.provider === "razorpay" && payment.paymentLink ? (
-          /* ── Razorpay ── */
-          <div className="flex flex-col items-center gap-4 py-2">
-            <a
-              href={payment.paymentLink}
-              className={cn(buttonVariants({ size: "lg" }), "w-full")}
-            >
-              Pay ₹{payment.amountInr.toLocaleString("en-IN")} with Razorpay
-            </a>
-            <p className="text-center text-xs text-muted-foreground">
-              Secured by Razorpay. Supports UPI, cards, netbanking, and wallets.
-            </p>
-          </div>
-        ) : upiString ? (
-          /* ── UPI QR ── */
-          <>
+          {!isPaid && content.paymentDeadline && <p className="text-sm text-muted-foreground">Pay by <strong className="text-foreground">{content.paymentDeadline}</strong></p>}
+
+          {isPaid ? (
+            <p className="text-base text-muted-foreground">Your seat is confirmed.</p>
+          ) : (payment.provider === "razorpay" || payment.provider === "static_link") && externalLink ? (
+            <div className="space-y-3">
+              <a href={externalLink} className={cn(buttonVariants({ size: "lg" }), "w-full")}>
+                {payment.provider === "razorpay" ? `Pay ₹${payment.amountInr.toLocaleString("en-IN")} with Razorpay` : "Open payment link"}
+              </a>
+            </div>
+          ) : upiString ? (
             <QRBlock
               upiString={upiString}
               amountInr={payment.amountInr}
               payeeName={content.upiPayeeName}
               upiVpa={content.upiVpa}
             />
-
-            <Separator />
-
-            <div className="space-y-2 border-l-4 border-primary bg-primary/5 p-4 text-sm text-muted-foreground">
-              <p className="font-medium text-foreground">After paying:</p>
-              <ol className="list-decimal space-y-1 pl-4">
-                <li>Screenshot your payment confirmation.</li>
-                {content.paymentProofUrl ? (
-                  <li><a className="font-semibold text-primary underline" href={content.paymentProofUrl}>Submit the payment screenshot here.</a></li>
-                ) : (
-                  <li>Your spot is held, no separate form is required.</li>
-                )}
-                <li>
-                  We&apos;ll confirm your registration once we verify the payment (within 24 hrs).
-                </li>
-              </ol>
+          ) : (
+            <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-5">
+              <p className="font-semibold">Payment is not configured yet.</p>
+              <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+                The secretariat has not published a valid payment destination. Do not transfer money to an unverified QR.
+                {content.secretariatEmail && <> Contact <a className="font-semibold text-primary underline" href={"mailto:" + content.secretariatEmail}>{content.secretariatEmail}</a>.</>}
+              </p>
             </div>
-          </>
-        ) : (
-          <div className="border border-destructive/30 bg-destructive/5 p-5">
-            <p className="font-semibold">Payment is not configured yet.</p>
-            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-              The secretariat has not published a valid payment destination. Do not transfer money to an unverified QR.
-              {content.secretariatEmail && <> Contact <a className="font-semibold text-primary underline" href={"mailto:" + content.secretariatEmail}>{content.secretariatEmail}</a>.</>}
-            </p>
-          </div>
-        )}
-        {content.paymentDeadline && <p className="text-center text-sm text-muted-foreground">Payment deadline · <strong className="text-foreground">{content.paymentDeadline}</strong></p>}
+          )}
+
+          {maySubmitProof && (uploadEnabled || proofForm) && (
+            <section className="space-y-4 rounded-xl border border-border bg-card p-5 sm:p-6">
+              <div className="space-y-1">
+                <h2 className="text-lg font-semibold">Submit proof after paying</h2>
+                <p className="text-sm text-muted-foreground">Send your receipt so the secretariat can reconcile the payment and confirm your seat.</p>
+              </div>
+              {uploadEnabled && <ProofUpload token={token} submitted={Boolean(payment.proofSubmittedAt)} />}
+              {proofForm && (
+                <a href={proofForm} className={cn(buttonVariants({ variant: "outline" }), "w-full sm:w-auto")} target="_blank" rel="noopener noreferrer">
+                  Open external proof form
+                </a>
+              )}
+            </section>
+          )}
         </main>
       </div>
     </div>

@@ -1,6 +1,6 @@
 import { cache } from "react"
 import { prisma } from "@/lib/prisma"
-import { mappedRowSchema, type MappedRow } from "@/lib/schemas/import"
+import { COMMITTEE_FIELDS, mappedRowSchema, type CommitteeField, type MappedRow } from "@/lib/schemas/import"
 import type { Source, Prisma } from "@/generated/prisma/client"
 import { currentEventScope, requireActiveEvent } from "@/lib/event"
 
@@ -65,6 +65,45 @@ export function matchCommittee(input: string | undefined, committees: CommitteeR
     committees.find((c) => c.aliases.some((a) => a.trim().toLowerCase() === q)) ??
     committees.find((c) => c.slug.toLowerCase() === q)
   )
+}
+
+// A cross-delegation row after cleaning. _suggest is the AI's reading of a
+// committee answer nothing else could match: shown beside the original answer for
+// a person to accept, never written into the row by itself.
+export type CleanedRow = MappedRow & { _note?: string; _skip?: boolean; _suggest?: Partial<Record<CommitteeField, string>> }
+
+// Folds the AI's cleanup into a deterministically cleaned row. Committee answers
+// stay exactly as they were: a committee the AI names becomes a suggestion only
+// when it is one of ours and the answer matched nothing. A null from the AI
+// never erases anything.
+export function mergeAiRow(
+  before: CleanedRow,
+  r: Partial<Record<keyof MappedRow | "_note", string | null>> & { _skip?: boolean | null },
+  committees: CommitteeRef[],
+): CleanedRow {
+  const suggest: Partial<Record<CommitteeField, string>> = {}
+  for (const f of COMMITTEE_FIELDS) {
+    const text = before[f]
+    const said = r[f]
+    const named = said ? committees.find((c) => c.name.toLowerCase() === said.trim().toLowerCase()) : undefined
+    if (text && named && !matchCommittee(text, committees)) suggest[f] = named.name
+  }
+  return {
+    fullName: r.fullName || before.fullName,
+    email: r.email || before.email,
+    whatsapp: r.whatsapp ?? before.whatsapp,
+    institution: r.institution ?? before.institution,
+    committee: before.committee,
+    portfolio: r.portfolio ?? before.portfolio,
+    committee2: before.committee2,
+    portfolio2: r.portfolio2 ?? before.portfolio2,
+    committee3: before.committee3,
+    portfolio3: r.portfolio3 ?? before.portfolio3,
+    note: r.note ?? before.note,
+    _note: [before._note, r._note].filter(Boolean).join(", ") || undefined,
+    _skip: r._skip === true || before._skip,
+    ...(Object.keys(suggest).length ? { _suggest: suggest } : {}),
+  }
 }
 
 export interface NormalizedRow {

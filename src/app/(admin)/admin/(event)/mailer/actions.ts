@@ -24,6 +24,7 @@ import { AIRateLimitError, callAI } from "@/lib/ai"
 import { presetFor, type PresetDraft } from "@/lib/mailer/presets"
 import { buildDelegateWhere, type FilterParams } from "@/app/(admin)/admin/(event)/registrations/_lib/build-where"
 import { baseMergeVars, dailyCap, PR_MAIL_SETTING, prMailEnabled, processMailQueue, recipientMergeVars } from "@/lib/mailer/queue"
+import { readTabularUpload } from "@/lib/tabular-upload"
 
 export interface CampaignInput {
   id?: string
@@ -381,6 +382,19 @@ export async function draftMailForDelegates(input: { ids?: string[]; filters?: F
 }
 
 // ---- Outreach contacts ----
+
+export async function parseEmailContacts(formData: FormData) {
+  await requireStaff()
+  try {
+    const file = formData.get("file")
+    if (!(file instanceof File)) return { success: false as const, error: "Choose a spreadsheet." }
+    const { rows } = await readTabularUpload(file)
+    return { success: true as const, rows }
+  } catch (error) {
+    return { success: false as const, error: error instanceof Error ? error.message : "Could not read the spreadsheet." }
+  }
+}
+
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 

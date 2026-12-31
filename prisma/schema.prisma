@@ -412,6 +412,10 @@ model Payment {
   confirmedAt       DateTime?
   createdAt         DateTime  @default(now())
 
+  proofKey          String?
+  proofReference    String?
+  proofSubmittedAt  DateTime?
+
   @@index([status])
 }
 
@@ -1306,6 +1310,34 @@ model MailContact {
   updatedAt      DateTime  @updatedAt
 
   @@index([unsubscribedAt])
+}
+
+// Phone outreach has its own list and history, independent of email subscriptions.
+model OutreachContact {
+  id             String         @id @default(cuid())
+  phone          String         @unique
+  name           String
+  email          String?
+  institution    String?
+  source         String
+  nextCallAt     DateTime?
+  doNotCall      Boolean        @default(false)
+  createdAt      DateTime       @default(now())
+  calls          OutreachCall[]
+
+  @@index([doNotCall, nextCallAt])
+}
+
+model OutreachCall {
+  id          String          @id @default(cuid())
+  contactId   String
+  contact     OutreachContact @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  caller      String
+  outcome     String?
+  note        String?
+  startedAt   DateTime        @default(now())
+
+  @@index([contactId, startedAt])
 }
 
 enum MailAudience {

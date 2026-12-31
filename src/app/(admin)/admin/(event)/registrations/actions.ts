@@ -213,6 +213,7 @@ export async function addDelegate(
 
 export async function markPaidOffline(
   delegateId: string,
+  expectedProofAt?: string,
 ): Promise<{ success: boolean; error?: string; delegate?: SerializedDelegate }> {
   const session = await requireAdmin()
   try {
@@ -225,7 +226,11 @@ export async function markPaidOffline(
         throw new Error("PAYMENT_NOT_PAYABLE")
       }
       const claimed = await tx.payment.updateMany({
-        where: { delegateId, status: { in: ["PENDING", "SENT", "FAILED"] } },
+        where: {
+          delegateId,
+          status: { in: ["PENDING", "SENT", "FAILED"] },
+          ...(expectedProofAt ? { proofSubmittedAt: new Date(expectedProofAt) } : {}),
+        },
         data: { status: "OFFLINE", confirmedAt: new Date(), method: "upi_manual" },
       })
       if (claimed.count !== 1) throw new Error("PAYMENT_RACE")

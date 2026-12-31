@@ -20,6 +20,7 @@ export function StepUpload({ onParsed }: Props) {
   const inputRef = useRef<HTMLInputElement>(null)
   const [file,        setFile]        = useState<File | null>(null)
   const [institution, setInstitution] = useState("")
+  const [headerRow, setHeaderRow] = useState("")
   const [drag,        setDrag]        = useState(false)
   const [pending,     startTransition] = useTransition()
 
@@ -30,11 +31,13 @@ export function StepUpload({ onParsed }: Props) {
     startTransition(async () => {
       const fd = new FormData()
       fd.append("file", file)
+      if (headerRow.trim()) fd.set("headerRow", headerRow.trim())
       const result = await parseUpload(fd)
       if (!result.success || !result.headers || !result.rows) {
         toast.error(result.error ?? "Failed to parse file.")
         return
       }
+      if (result.headerRow && result.headerRow > 1) toast.info(`Using row ${result.headerRow} as the headings.`)
       onParsed(result.headers, result.rows, institution.trim())
     })
   }
@@ -93,6 +96,15 @@ export function StepUpload({ onParsed }: Props) {
           onChange={(e) => { const f = e.target.files?.[0]; if (f) handleFile(f) }}
         />
       </div>
+
+      {file && (
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div className="space-y-1.5">
+            <Label htmlFor="import-heading-row">Header row</Label>
+            <Input id="import-heading-row" type="number" min={1} step={1} placeholder="Auto-detect" value={headerRow} onChange={(e) => setHeaderRow(e.target.value)} />
+          </div>
+        </div>
+      )}
 
       {file && (
         <div className="flex items-center gap-3 rounded-lg border border-border bg-muted/30 px-4 py-3">

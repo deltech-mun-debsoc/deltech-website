@@ -96,9 +96,16 @@ export function serializeDelegate(d: DelegateRaw): SerializedDelegate {
       : null,
     payment: d.payment
       ? {
-          ...d.payment,
+          id: d.payment.id,
+          delegateId: d.payment.delegateId,
+          provider: d.payment.provider,
+          amountInr: d.payment.amountInr,
+          status: d.payment.status,
+          razorpayOrderId: d.payment.razorpayOrderId,
+          razorpayPaymentId: d.payment.razorpayPaymentId,
+          method: d.payment.method,
           paymentLink: d.payment.paymentLink
-            ? publicPaymentLink(d.payment.paymentLink, d.publicToken)
+            ? publicPaymentLink(d.publicToken)
             : null,
           createdAt: d.payment.createdAt.toISOString(),
           confirmedAt: d.payment.confirmedAt?.toISOString() ?? null,

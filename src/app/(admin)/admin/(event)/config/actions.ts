@@ -13,6 +13,7 @@ import { fetchSheetRows, SheetFetchError } from "@/lib/sheet-fetch"
 import { portfoliosFromSheetRows, type PortfolioEntry } from "@/lib/portfolio-sheet"
 import { deriveCsvUrl } from "@/lib/gsheet-url"
 import { closeEvent, createEvent, currentEventScope, getActiveEvent, reopenEvent, requireActiveEvent } from "@/lib/event"
+import { externalPaymentUrl } from "@/lib/payments/public-link"
 import type { EventState } from "@/generated/prisma/client"
 
 // Money/sync config only an ADMIN may touch, kept out of saveContent entirely.
@@ -180,6 +181,9 @@ export async function savePaymentConfig(partial: {
   sheetSyncUrl?: string
 }): Promise<{ success: boolean; error?: string }> {
   const session = await requireAdmin()
+  if ([partial.staticPaymentLink, partial.paymentProofUrl].some((url) => url?.trim() && !externalPaymentUrl(url))) {
+    return { success: false, error: "Payment and proof form links must use HTTPS." }
+  }
   try {
     const before = await getContent()
     await setContent(partial)

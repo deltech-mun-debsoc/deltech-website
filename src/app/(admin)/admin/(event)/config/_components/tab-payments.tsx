@@ -131,7 +131,7 @@ export function TabPayments(props: Props) {
 
       {provider === "static_link" && (
         <section className="border-t border-border pt-6">
-          <Field label="Fixed payment link">
+          <Field label="Fixed payment link" hint="Opens from the delegate’s payment page. Use the proof form below to collect receipts separately.">
             <Input value={staticLink} onChange={(event) => setStaticLink(event.target.value)} placeholder="https://…" />
           </Field>
         </section>
@@ -143,7 +143,7 @@ export function TabPayments(props: Props) {
           <Field label="Payment deadline" hint="Shown as written in allotment emails.">
             <Input value={deadline} onChange={(event) => setDeadline(event.target.value)} placeholder="30 January 2027, 6:00 PM IST" />
           </Field>
-          <Field label="Payment proof form" hint="Optional. Shown after payment.">
+          <Field label="External payment proof form" hint="Optional Google Form or other HTTPS form. Delegates can open it from their payment page.">
             <Input value={proofUrl} onChange={(event) => setProofUrl(event.target.value)} placeholder="https://forms.gle/…" />
           </Field>
           <Field label="WhatsApp community" hint="Sent once a delegate is confirmed.">

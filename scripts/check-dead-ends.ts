@@ -80,8 +80,8 @@ for (const route of [
 
 // --- the import wizard's terminal screen leads somewhere ------------------
 {
-  const src = read("src/app/(admin)/admin/(event)/import/_components/import-wizard.tsx")
-  assert.match(src, /href="\/admin\/registrations"/, "the done screen must link to the result")
+  const src = read("src/app/(admin)/admin/(event)/import/_components/step-commit.tsx")
+  assert.match(src, /href="\/admin\/registrations\?source=CROSS_DEL"/, "the done screen must link to the result")
   assert.match(src, /result\.quarantined > 0/, "quarantined rows must be surfaced, not just counted")
   assert.match(read("src/app/(admin)/admin/(event)/import/page.tsx"), /id="quarantine"/, "the anchor must exist")
 }
@@ -104,7 +104,7 @@ for (const route of [
 // --- payment links cannot point delegates at localhost --------------------
 {
   const link = read("src/lib/payments/public-link.ts")
-  assert.match(link, /localhost/, "persisted loopback payment links need a repair path")
+  assert.match(link, /absoluteAppUrl\(`\/pay\//, "all new payment links should open the delegate’s payment page")
   for (const page of [
     "src/app/(public)/status/[token]/page.tsx",
     "src/app/(registerer)/dashboard/page.tsx",

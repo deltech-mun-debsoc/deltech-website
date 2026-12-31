@@ -18,6 +18,7 @@ export const EVENT_TABS: Tab[] = [
 // Everything about the event's delegates: the list, and the ways people get onto it.
 export const DELEGATE_SECTIONS: Tab[] = [
   { href: "/admin/registrations", label: "All delegates" },
+  { href: "/admin/registrations/payment-proofs", label: "Payment proofs" },
   { href: "/admin/form-responses", label: "Google Form" },
   { href: "/admin/import", label: "Cross delegations" },
   { href: "/admin/participants", label: "Accounts" },

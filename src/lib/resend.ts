@@ -326,7 +326,7 @@ export async function sendAllotmentEmail(
     .replace("{portfolio}", portfolio.name)
 
   const paymentsEnabled = deriveEventState(content).paymentsRequired
-  const payLink = publicPaymentLink(delegate.payment?.paymentLink, delegate.publicToken)
+  const payLink = publicPaymentLink(delegate.publicToken)
 
   await sendToSeatHolders(seatHolders(delegate), onlyTo, (r) =>
     loggedSend({
@@ -440,7 +440,7 @@ export async function sendPaymentReminder(delegateId: string, onlyTo?: string): 
   const committee = delegate.allotment.portfolio.committee
   const portfolio = delegate.allotment.portfolio
   const amountInr = delegate.payment.amountInr
-  const payLink = publicPaymentLink(delegate.payment.paymentLink, delegate.publicToken)
+  const payLink = publicPaymentLink(delegate.publicToken)
 
   await sendToSeatHolders(seatHolders(delegate), onlyTo, (r) =>
     loggedSend({
