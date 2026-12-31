@@ -61,7 +61,7 @@ export default async function DashboardPage() {
     (payment.status === "PENDING" || payment.status === "SENT") &&
     payment.paymentLink;
   const payLink = delegate && payment?.paymentLink
-    ? publicPaymentLink(payment.paymentLink, delegate.publicToken)
+    ? publicPaymentLink(delegate.publicToken)
     : null;
   const isConfirmed = status === "CONFIRMED";
 

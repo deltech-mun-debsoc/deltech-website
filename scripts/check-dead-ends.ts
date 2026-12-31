@@ -108,7 +108,7 @@ for (const route of [
 // --- payment links cannot point delegates at localhost --------------------
 {
   const link = read("src/lib/payments/public-link.ts")
-  assert.match(link, /localhost/, "persisted loopback payment links need a repair path")
+  assert.match(link, /absoluteAppUrl\(`\/pay\//, "all new payment links should open the delegate’s payment page")
   for (const page of [
     "src/app/(public)/status/[token]/page.tsx",
     "src/app/(registerer)/dashboard/page.tsx",

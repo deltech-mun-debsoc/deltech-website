@@ -64,7 +64,7 @@ export default async function StatusPage(props: {
   const needsPayment =
     paymentsRequired && payment && (payment.status === "PENDING" || payment.status === "SENT") && payment.paymentLink
   const payLink = payment?.paymentLink
-    ? publicPaymentLink(payment.paymentLink, delegate.publicToken)
+    ? publicPaymentLink(delegate.publicToken)
     : null
   const isConfirmed = status === "CONFIRMED"
 

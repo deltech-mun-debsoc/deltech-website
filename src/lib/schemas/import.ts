@@ -34,29 +34,48 @@ export function readableRowError(error: string): string {
 
 export type ColumnMapping = Partial<Record<ImportFieldKey, string>>
 
-const STANDARD_HEADINGS: Record<ImportFieldKey, string[]> = {
-  fullName: ["full name", "name", "delegate name"],
-  email: ["email", "email address", "email id", "e-mail"],
-  whatsapp: ["whatsapp", "phone", "phone number", "mobile"],
-  institution: ["institution", "college", "school", "university"],
-  committee: ["committee", "committee 1", "committee preference 1"],
-  portfolio: ["portfolio", "portfolio 1", "country 1"],
-  committee2: ["committee 2", "committee preference 2"],
-  portfolio2: ["portfolio 2", "country 2"],
-  committee3: ["committee 3", "committee preference 3"],
-  portfolio3: ["portfolio 3", "country 3"],
-  note: ["note", "remarks", "comments"],
+const STANDARD_HEADINGS: Partial<Record<ImportFieldKey, string[]>> = {
+  fullName: ["full name", "name", "delegate name", "name of delegate", "participant name", "name of participant", "student name", "delegate full name"],
+  email: ["email", "email address", "email id", "delegate email", "student email", "personal email", "mail id"],
+  whatsapp: ["whatsapp", "whatsapp number", "phone", "phone number", "mobile", "mobile number", "contact number", "contact no", "delegate phone"],
+  institution: ["institution", "college", "school", "university", "college name", "name of institution", "institution name"],
+  note: ["note", "remarks", "comments", "special requests"],
+}
+
+function fieldForHeading(header: string): ImportFieldKey | undefined {
+  const label = header.toLowerCase().normalize("NFKC")
+    .replace(/e[ -]mail/g, "email")
+    .replace(/\b(?:1st|first)\b/g, "1").replace(/\b(?:2nd|second)\b/g, "2").replace(/\b(?:3rd|third)\b/g, "3")
+    .replace(/[^a-z0-9]+/g, " ").trim()
+  for (const { key } of IMPORT_FIELDS) {
+    if (STANDARD_HEADINGS[key]?.includes(label)) return key
+  }
+  const words = label.split(" ")
+  if (words.some((word) => !/^(committee|council|portfolio|country|character|preferred|preference|pref|choice|option|name|of|the|your|delegate|\d+)$/.test(word))) return undefined
+  // Merged headings such as "Committee and Portfolio" need a staff decision.
+  const committee = words.some((word) => ["committee", "council"].includes(word))
+  const portfolio = words.some((word) => ["portfolio", "country", "character"].includes(word))
+  if (committee === portfolio) return undefined
+  const tokens = words.filter((word) => /^\d+$/.test(word))
+  if (tokens.length > 1 || (tokens[0] && !["1", "2", "3"].includes(tokens[0]))) return undefined
+  const suffix = tokens[0] === "2" || tokens[0] === "3" ? tokens[0] : ""
+  return `${committee ? "committee" : "portfolio"}${suffix}`
 }
 
 export function matchImportHeadings(headers: string[]): ColumnMapping {
+  const candidates = headers.map((header) => ({ header, field: fieldForHeading(header) }))
   const mapping: ColumnMapping = {}
   for (const { key } of IMPORT_FIELDS) {
-    const matching = headers.filter((header) => STANDARD_HEADINGS[key].includes(header.trim().toLowerCase()))
-    if (matching.length === 1) mapping[key] = matching[0]
+    const matching = candidates.filter(({ field }) => field === key)
+    if (matching.length === 1) mapping[key] = matching[0].header
   }
   return mapping
 }
 
+export function scoreImportHeadings(headers: string[]): number {
+  const mapping = matchImportHeadings(headers)
+  return Object.keys(mapping).length + (mapping.fullName && mapping.email ? 3 : 0)
+}
 
 // How committee answers are compared everywhere: case, spaces and punctuation
 // do not make a different committee. Client-safe, so the review can tell which

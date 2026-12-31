@@ -58,9 +58,11 @@ export function StepMapping({
     onMappingChange({ ...mapping, [key]: col === NONE_SENTINEL ? undefined : col })
   }
 
+  const chosen = Object.values(mapping).filter(Boolean)
+  const repeated = new Set(chosen.filter((heading, index) => chosen.indexOf(heading) !== index))
   const requiredMapped = IMPORT_FIELDS
     .filter((f) => f.required)
-    .every((f) => !!mapping[f.key])
+    .every((f) => headers.includes(mapping[f.key] ?? ""))
 
   const handleAISuggest = () => {
     startAiSuggest(async () => {
@@ -100,7 +102,7 @@ export function StepMapping({
   const handleLoadPreset = (id: string) => {
     const preset = presets.find((p) => p.id === id)
     if (preset) {
-      onMappingChange(preset.mapping)
+      onMappingChange(Object.fromEntries(Object.entries(preset.mapping).filter(([, header]) => headers.includes(header))))
       setPresetName(preset.name)
       setPresetPartner(preset.partner ?? "")
       toast.success(`Loaded preset "${preset.name}"`)
@@ -126,7 +128,7 @@ export function StepMapping({
     })
   }
 
-  const firstRow = rawRows[0]
+  const samples = rawRows.slice(0, 3)
 
   return (
     <div className="rounded-xl border border-border bg-card p-6 space-y-6">
@@ -205,14 +207,14 @@ export function StepMapping({
                   Their column
                 </th>
                 <th className="px-4 py-2 text-left text-xs font-medium text-muted-foreground">
-                  Preview (row 1)
+                  Sample values
                 </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
               {IMPORT_FIELDS.map((field) => {
                 const selected   = mapping[field.key]
-                const previewVal = selected && firstRow ? firstRow[selected] : null
+                const values = selected ? samples.map((row) => row[selected] ?? "") : []
                 return (
                   <tr key={field.key} className="bg-card">
                     <td className="py-2.5 pl-4 pr-2">
@@ -244,10 +246,10 @@ export function StepMapping({
                       </Select>
                     </td>
                     <td className="px-4 py-2">
-                      {previewVal != null ? (
-                        <span className="text-xs text-foreground">
-                          {previewVal || <span className="text-muted-foreground">(empty)</span>}
-                        </span>
+                      {values.length ? (
+                        <ul className="space-y-1 text-xs">
+                          {values.map((value, index) => <li className="max-w-80 truncate" key={index} title={value}>{value || <span className="text-muted-foreground">(empty)</span>}</li>)}
+                        </ul>
                       ) : (
                         <span className="text-xs text-muted-foreground">-</span>
                       )}
@@ -285,6 +287,9 @@ export function StepMapping({
         </div>
       </div>
 
+      {repeated.size > 0 && (
+        <p role="status" className="text-sm text-destructive">Use each column once. Check {Array.from(repeated).join(", ")}.</p>
+      )}
       <label className="flex items-start gap-3 rounded-lg border border-border bg-muted/30 p-4">
         <Checkbox checked={suggestCommittees} onCheckedChange={setSuggestCommittees} disabled={proceeding} className="mt-0.5" />
         <span className="space-y-1">
@@ -297,7 +302,7 @@ export function StepMapping({
 
       <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
         <Button variant="ghost" onClick={onBack} disabled={proceeding || aiSuggesting}>← Back</Button>
-        <Button onClick={handleNext} disabled={!requiredMapped || proceeding || aiSuggesting}>
+        <Button onClick={handleNext} disabled={!requiredMapped || repeated.size > 0 || proceeding || aiSuggesting}>
           {proceeding ? (
             <>
               <Loader2 className="mr-2 size-4 animate-spin" />

@@ -6,6 +6,7 @@ const SECTIONS = [
   { href: "/admin/outreach", label: "All outreach" },
   { href: "/admin/outreach/new", label: "New outreach" },
   { href: "/admin/outreach/contacts", label: "Contacts" },
+  { href: "/admin/outreach/calls", label: "Call list" },
 ]
 
 export default function OutreachLayout({ children }: { children: React.ReactNode }) {

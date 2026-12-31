@@ -42,7 +42,11 @@ export function ImportWizard({ presets: initialPresets, committeeNames, start }:
   const [step,               setStep]               = useState<WizardStep>(start ? "mapping" : "upload")
   const [headers,            setHeaders]            = useState<string[]>(start?.headers ?? [])
   const [rawRows,            setRawRows]            = useState<Record<string, string>[]>(start?.rows ?? [])
-  const [mapping,            setMapping]            = useState<ColumnMapping>(start?.mapping ?? {})
+  const [mapping,            setMapping]            = useState<ColumnMapping>(() => {
+    if (!start) return {}
+    const saved = Object.fromEntries(Object.entries(start.mapping).filter(([, heading]) => start.headers.includes(heading)))
+    return { ...matchImportHeadings(start.headers), ...saved }
+  })
   const [validated,          setValidated]          = useState<ValidatedRow[]>([])
   const [skipped,            setSkipped]            = useState<Set<number>>(new Set())
   const [defaultInstitution, setDefaultInstitution] = useState("")

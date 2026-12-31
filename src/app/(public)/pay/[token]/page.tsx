@@ -6,6 +6,12 @@ import { cn } from "@/lib/utils"
 import { buttonVariants } from "@/components/ui/button"
 import { QRBlock } from "./_components/qr-block"
 import { getContent } from "@/lib/settings"
+import { s3Config } from "@/lib/media/s3"
+import { externalPaymentUrl } from "@/lib/payments/public-link"
+import { MANUAL_PAYMENT_PROVIDERS } from "@/lib/payments/proof"
+import { ProofUpload } from "./_components/proof-upload"
+
+export const metadata = { robots: { index: false, follow: false }, referrer: "no-referrer" }
 
 export default async function PayPage(props: {
   params: Promise<{ token: string }>
@@ -36,7 +42,7 @@ export default async function PayPage(props: {
   // money had gone somewhere or whether they were registered at all.
   if (!delegate) notFound()
 
-  if (!delegate.payment) {
+  if (!delegate.payment || !delegate.allotment?.emailSentAt) {
     return (
       <>
         <BrandBar />
@@ -59,6 +65,12 @@ export default async function PayPage(props: {
     ["PAID", "OFFLINE", "COMPED"].includes(payment.status) ||
     delegate.status === "CONFIRMED"
 
+  const externalLink = externalPaymentUrl(payment.paymentLink)
+  const proofForm = externalPaymentUrl(content.paymentProofUrl)
+  const maySubmitProof = !isPaid && MANUAL_PAYMENT_PROVIDERS.includes(payment.provider) &&
+    ["ALLOTTED", "PAYMENT_SENT"].includes(delegate.status)
+  const uploadEnabled = maySubmitProof && !!s3Config()
+
   // UPI intent string, only built when provider is upi_qr
   const upiString =
     payment.provider === "upi_qr"
@@ -68,7 +80,7 @@ export default async function PayPage(props: {
           if (!vpa || !payeeName) return null
           return (
             `upi://pay?pa=${encodeURIComponent(vpa)}&pn=${encodeURIComponent(payeeName)}` +
-            `&am=${payment.amountInr.toFixed(2)}&tn=${encodeURIComponent(delegate.publicToken)}&cu=INR`
+            `&am=${payment.amountInr.toFixed(2)}&tn=${encodeURIComponent("DelTech MUN fee")}&cu=INR`
           )
         })()
       : null
@@ -95,44 +107,19 @@ export default async function PayPage(props: {
 
           {isPaid ? (
             <p className="text-base text-muted-foreground">Your seat is confirmed.</p>
-          ) : payment.provider === "razorpay" && payment.paymentLink ? (
-            /* ── Razorpay ── */
-            <div className="flex flex-col items-center gap-4 py-2">
-              <a
-                href={payment.paymentLink}
-                className={cn(buttonVariants({ size: "lg" }), "w-full")}
-              >
-                Pay ₹{payment.amountInr.toLocaleString("en-IN")} with Razorpay
+          ) : (payment.provider === "razorpay" || payment.provider === "static_link") && externalLink ? (
+            <div className="space-y-3">
+              <a href={externalLink} className={cn(buttonVariants({ size: "lg" }), "w-full")}>
+                {payment.provider === "razorpay" ? `Pay ₹${payment.amountInr.toLocaleString("en-IN")} with Razorpay` : "Open payment link"}
               </a>
-              <p className="text-center text-xs text-muted-foreground">
-                Secured by Razorpay. Supports UPI, cards, netbanking, and wallets.
-              </p>
             </div>
           ) : upiString ? (
-            /* ── UPI QR ── */
-            <>
-              <QRBlock
-                upiString={upiString}
-                amountInr={payment.amountInr}
-                payeeName={content.upiPayeeName}
-                upiVpa={content.upiVpa}
-              />
-
-              <div className="space-y-2 rounded-lg bg-muted p-4 text-sm text-muted-foreground">
-                <p className="font-medium text-foreground">After paying:</p>
-                <ol className="list-decimal space-y-1 pl-4">
-                  <li>Screenshot your payment confirmation.</li>
-                  {content.paymentProofUrl ? (
-                    <li><a className="font-semibold text-primary underline" href={content.paymentProofUrl}>Submit the payment screenshot here.</a></li>
-                  ) : (
-                    <li>Your spot is held, no separate form is required.</li>
-                  )}
-                  <li>
-                    We&apos;ll confirm your registration once we verify the payment (within 24 hrs).
-                  </li>
-                </ol>
-              </div>
-            </>
+            <QRBlock
+              upiString={upiString}
+              amountInr={payment.amountInr}
+              payeeName={content.upiPayeeName}
+              upiVpa={content.upiVpa}
+            />
           ) : (
             <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-5">
               <p className="font-semibold">Payment is not configured yet.</p>
@@ -141,6 +128,21 @@ export default async function PayPage(props: {
                 {content.secretariatEmail && <> Contact <a className="font-semibold text-primary underline" href={"mailto:" + content.secretariatEmail}>{content.secretariatEmail}</a>.</>}
               </p>
             </div>
+          )}
+
+          {maySubmitProof && (uploadEnabled || proofForm) && (
+            <section className="space-y-4 rounded-xl border border-border bg-card p-5 sm:p-6">
+              <div className="space-y-1">
+                <h2 className="text-lg font-semibold">Submit proof after paying</h2>
+                <p className="text-sm text-muted-foreground">Send your receipt so the secretariat can reconcile the payment and confirm your seat.</p>
+              </div>
+              {uploadEnabled && <ProofUpload token={token} submitted={Boolean(payment.proofSubmittedAt)} />}
+              {proofForm && (
+                <a href={proofForm} className={cn(buttonVariants({ variant: "outline" }), "w-full sm:w-auto")} target="_blank" rel="noopener noreferrer">
+                  Open external proof form
+                </a>
+              )}
+            </section>
           )}
       </div>
     </>

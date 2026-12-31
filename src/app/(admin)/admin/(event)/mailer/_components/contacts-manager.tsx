@@ -10,8 +10,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { Switch } from "@/components/ui/switch"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { formatDate } from "@/lib/datetime"
-import { parseUpload } from "@/app/(admin)/admin/(event)/import/actions"
-import { addContacts, removeContact, setPrMailEnabled } from "../actions"
+import { addContacts, parseEmailContacts, removeContact, setPrMailEnabled } from "../actions"
 
 interface ContactRow {
   id: string
@@ -82,7 +81,7 @@ export function ContactsManager({
     startTransition(async () => {
       const fd = new FormData()
       fd.set("file", file)
-      const parsed = await parseUpload(fd)
+      const parsed = await parseEmailContacts(fd)
       if (!parsed.success) {
         toast.error(parsed.error ?? "Could not read that file.")
         return
@@ -126,7 +125,7 @@ export function ContactsManager({
         </div>
         <div className="space-y-3">
           <Label htmlFor="contacts-file">Or upload a CSV or Excel sheet</Label>
-          <Input id="contacts-file" type="file" accept=".csv,.xlsx,.xls" disabled={pending} onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
+          <Input id="contacts-file" type="file" accept=".csv,.xlsx" disabled={pending} onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
           <p className="text-xs text-muted-foreground">Columns named email, name and institution are picked up.</p>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
