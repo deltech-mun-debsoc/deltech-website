@@ -52,9 +52,11 @@ separate; runtime credentials live only in that server's `/srv/mun/app.env`.
 | Cron jobs | GitHub Actions calls production routes | never scheduled |
 | Google Sheet | the real public sheet | empty by default, so the sync is a no-op |
 
-Staging Compose sets `EMAIL_REDIRECT_TO` to `amitkr05122005@gmail.com`.
-All application emails go to that inbox, with the intended recipient in the
-subject. This includes sign-in links.
+All staging application email, including sign-in links, goes to the configured
+staging inboxes. To change them, edit the `STAGING_MAIL_RECIPIENTS` variable in
+GitHub under Settings → Environments → staging. Use a comma-separated list and
+run AWS deploy for staging. The Compose defaults are Amit and Arnav’s inboxes.
+The intended recipient appears in the subject.
 
 ## For maintainers
 

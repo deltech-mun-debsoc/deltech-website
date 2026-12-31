@@ -79,6 +79,22 @@ jobs:
             ssh "$host" "chmod +x $DIR/deploy.sh"
           fi
 
+      - name: Configure staging mail recipients
+        if: env.SVC == 'staging'
+        env:
+          MAIL_RECIPIENTS: ${{ vars.STAGING_MAIL_RECIPIENTS }}
+        run: |
+          recipients=$(node -e '
+            const input = process.env.MAIL_RECIPIENTS ?? "";
+            const addresses = input.trim() ? input.split(",").map(value => value.trim()) : [];
+            if (!addresses.every(value => /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(value))) {
+              console.error("STAGING_MAIL_RECIPIENTS must be a comma-separated list of email addresses.");
+              process.exit(1);
+            }
+            process.stdout.write(addresses.join(","));
+          ')
+          ssh "deploy@${{ secrets.DEPLOY_HOST }}" "cd $DIR && touch .env && sed -i '/^STAGING_MAIL_RECIPIENTS=/d' .env && echo 'STAGING_MAIL_RECIPIENTS=$recipients' >> .env"
+
       - name: Ship and switch
         run: |
           docker save "mun:$SVC-$SHA" | gzip | ssh "deploy@${{ secrets.DEPLOY_HOST }}" 'gunzip | docker load'

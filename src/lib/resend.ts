@@ -33,7 +33,7 @@ function getResend(): Resend {
   return (resendClient ??= new Resend(process.env.AUTH_RESEND_KEY))
 }
 const FROM = process.env.EMAIL_FROM ?? "noreply@deltechmun.in"
-const REDIRECT_TO = process.env.EMAIL_REDIRECT_TO?.trim()
+const STAGING_RECIPIENTS = [...new Set((process.env.EMAIL_REDIRECT_TO ?? "").split(",").map((email) => email.trim().toLowerCase()).filter(Boolean))]
 
 // Which provider carries the mail. Resend until the AWS cutover proves SES, so
 // rolling back is one environment variable. SES credentials come from the SDK's
@@ -65,7 +65,7 @@ async function sentRecently(template: string, toEmail: string): Promise<boolean>
 }
 
 async function deliver(
-  to: string,
+  to: string[],
   subject: string,
   reactElement: React.ReactElement,
   idempotencyKey?: string,
@@ -89,7 +89,7 @@ async function deliver(
   const sent = await getSes().send(
     new SendEmailCommand({
       FromEmailAddress: FROM,
-      Destination: { ToAddresses: [to] },
+      Destination: { ToAddresses: to },
       ...(SES_CONFIGURATION_SET ? { ConfigurationSetName: SES_CONFIGURATION_SET } : {}),
       Content: {
         Simple: {
@@ -132,9 +132,12 @@ async function loggedSend({
   let messageId: string | undefined
 
   try {
-    const recipient = REDIRECT_TO || toEmail
-    const deliveredSubject = REDIRECT_TO ? `[STAGING → ${toEmail}] ${subject}` : subject
-    const result = await deliver(recipient, deliveredSubject, reactElement, idempotencyKey, headers)
+    if (process.env.APP_ENV === "staging" && !STAGING_RECIPIENTS.length) {
+      throw new Error("Configure a staging email destination before sending mail.")
+    }
+    const recipients = STAGING_RECIPIENTS.length ? STAGING_RECIPIENTS : [toEmail]
+    const deliveredSubject = STAGING_RECIPIENTS.length ? `[STAGING → ${toEmail}] ${subject}` : subject
+    const result = await deliver(recipients, deliveredSubject, reactElement, idempotencyKey, headers)
     if (result.error) {
       status = "FAILED"
       error = result.error
