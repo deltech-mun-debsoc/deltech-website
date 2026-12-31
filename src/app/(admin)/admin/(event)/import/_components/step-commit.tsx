@@ -89,6 +89,7 @@ export function StepCommit({ validated, skipped, committeeNames, onBack }: Props
   return (
     <div className="editorial-card space-y-6 p-6">
       <div className="space-y-2 text-sm">
+        <h3 className="font-heading text-xl">Confirm delegate import</h3>
         <p className="font-medium">{`${importRows.length} delegates will be accepted, with nothing to pay.`}</p>
         <p className="text-muted-foreground">
           {withChoice > 0
@@ -99,7 +100,7 @@ export function StepCommit({ validated, skipped, committeeNames, onBack }: Props
       <div className="flex items-center justify-between pt-2">
         <Button variant="ghost" onClick={onBack} disabled={pending}>Back</Button>
         <Button onClick={handleCommit} disabled={pending || importRows.length === 0}>
-          {pending ? "Importing…" : `Import ${importRows.length} delegates`}
+          {pending ? "Importing…" : `Confirm and import ${importRows.length}`}
         </Button>
       </div>
     </div>

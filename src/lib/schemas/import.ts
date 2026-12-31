@@ -34,6 +34,30 @@ export function readableRowError(error: string): string {
 
 export type ColumnMapping = Partial<Record<ImportFieldKey, string>>
 
+const STANDARD_HEADINGS: Record<ImportFieldKey, string[]> = {
+  fullName: ["full name", "name", "delegate name"],
+  email: ["email", "email address", "email id", "e-mail"],
+  whatsapp: ["whatsapp", "phone", "phone number", "mobile"],
+  institution: ["institution", "college", "school", "university"],
+  committee: ["committee", "committee 1", "committee preference 1"],
+  portfolio: ["portfolio", "portfolio 1", "country 1"],
+  committee2: ["committee 2", "committee preference 2"],
+  portfolio2: ["portfolio 2", "country 2"],
+  committee3: ["committee 3", "committee preference 3"],
+  portfolio3: ["portfolio 3", "country 3"],
+  note: ["note", "remarks", "comments"],
+}
+
+export function matchImportHeadings(headers: string[]): ColumnMapping {
+  const mapping: ColumnMapping = {}
+  for (const { key } of IMPORT_FIELDS) {
+    const matching = headers.filter((header) => STANDARD_HEADINGS[key].includes(header.trim().toLowerCase()))
+    if (matching.length === 1) mapping[key] = matching[0]
+  }
+  return mapping
+}
+
+
 // How committee answers are compared everywhere: case, spaces and punctuation
 // do not make a different committee. Client-safe, so the review can tell which
 // answers still need a person.

@@ -28,7 +28,7 @@ interface Props {
 const PROVIDERS = {
   upi_qr: {
     label: "UPI QR",
-    detail: "Delegate scans a QR for your UPI ID and their fee. Staff verify.",
+    detail: "The app generates a QR on each delegate’s payment page using your UPI ID and their fee. Staff verify payments.",
   },
   razorpay: {
     label: "Razorpay",
@@ -69,7 +69,7 @@ export function TabPayments(props: Props) {
       return
     }
     if (provider === "upi_qr" && (!upiVpa.trim() || !upiPayeeName.trim())) {
-      toast.error("A QR is useless without both a UPI ID and payee name.")
+      toast.error("Enter the UPI ID and payee name to generate payment QRs.")
       return
     }
     startTransition(async () => {
@@ -116,7 +116,7 @@ export function TabPayments(props: Props) {
         <section className="space-y-3 border-t border-border pt-6">
           <h3 className="text-sm font-semibold">UPI</h3>
           <div className="grid max-w-3xl gap-5 sm:grid-cols-2">
-            <Field label="UPI ID" hint="Encoded in every delegate's QR with their fee. Check it before registration opens.">
+            <Field label="UPI ID" hint="Use the UPI ID from your payment app. The platform generates the QR image for you.">
               <Input value={upiVpa} onChange={(event) => setUpiVpa(event.target.value)} placeholder="name@bank" />
             </Field>
             <Field label="Payee name" hint="Shown in the delegate's UPI app.">

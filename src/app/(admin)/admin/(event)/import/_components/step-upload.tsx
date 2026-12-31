@@ -82,7 +82,7 @@ export function StepUpload({ onParsed }: Props) {
           <p className="mt-1 text-xs text-muted-foreground">
             {file
               ? `${(file.size / 1024).toFixed(1)} KB, click to change`
-              : ".xlsx or .csv, any column order, any formatting"}
+              : ".xlsx or .csv with a header row"}
           </p>
         </div>
         <input
@@ -99,7 +99,7 @@ export function StepUpload({ onParsed }: Props) {
           <FileSpreadsheet className="size-5 shrink-0 text-primary" />
           <span className="flex-1 truncate text-sm text-foreground">{file.name}</span>
           <Button size="sm" onClick={handleParse} disabled={pending}>
-            {pending ? "Parsing…" : "Analyse with AI →"}
+            {pending ? "Parsing…" : "Review columns"}
           </Button>
         </div>
       )}

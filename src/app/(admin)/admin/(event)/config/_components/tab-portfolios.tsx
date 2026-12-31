@@ -8,6 +8,7 @@ import { Button, buttonVariants } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Label } from "@/components/ui/label"
+import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select"
 import { addPortfolio, bulkAddPortfolios, deletePortfolio, generatePortfolios, readPortfolioSheet, updatePortfolio } from "../actions"
@@ -30,6 +31,7 @@ export function TabPortfolios({ committees }: { committees: ClientCommittee[] })
   const [brief, setBrief] = useState("")
   const [sheetUrl, setSheetUrl] = useState("")
   const [sourceNote, setSourceNote] = useState("")
+  const [reviewOpen, setReviewOpen] = useState(false)
   const [genSize, setGenSize] = useState(36)
   const [editing, setEditing] = useState<ClientPortfolio | null>(null)
   const [editName, setEditName] = useState("")
@@ -37,6 +39,7 @@ export function TabPortfolios({ committees }: { committees: ClientCommittee[] })
   const [isPending, startTransition] = useTransition()
   const selected = useMemo(() => committees.find((c) => c.id === selectedId), [committees, selectedId])
   const tagLabel = selected?.portfolioTagLabel || "Group"
+  const draftEntries = useMemo(() => parseDraft(draft), [draft])
 
   const switchCommittee = (id: string) => {
     setChosenId(id)
@@ -59,9 +62,9 @@ export function TabPortfolios({ committees }: { committees: ClientCommittee[] })
   // The society keeps its matrix in a spreadsheet, so this reads that tab straight
   // into the same review box the AI draft lands in. Nothing is saved here: publishing
   // stays the one deliberate step.
-  const handleLoadSheet = () => startTransition(async () => {
+  const handleLoadSheet = (suggestColumns = false) => startTransition(async () => {
     if (!selectedId || !sheetUrl.trim()) return
-    const result = await readPortfolioSheet(sheetUrl.trim())
+    const result = await readPortfolioSheet(sheetUrl.trim(), suggestColumns)
     if (!result.success || !result.entries) { toast.error(result.error ?? "Could not read that sheet."); return }
     setDraft(result.entries.map(lineFor).join("\n"))
     // Seats already filled in by hand in the sheet are invisible once the names are
@@ -73,15 +76,16 @@ export function TabPortfolios({ committees }: { committees: ClientCommittee[] })
       result.alreadyAllotted ? `${result.alreadyAllotted} already allotted in the sheet` : null,
     ].filter(Boolean).join(" · ")
     setSourceNote(notes)
-    toast.success(`${notes}. Nothing has been saved yet.`)
+    toast.success("Matrix draft ready for review.")
   })
 
   const handlePublish = () => startTransition(async () => {
-    const entries = parseDraft(draft)
-    if (!selectedId || entries.length === 0) return
-    const result = await bulkAddPortfolios(selectedId, entries)
+    if (!selectedId || draftEntries.length === 0) return
+    const result = await bulkAddPortfolios(selectedId, draftEntries)
+    setReviewOpen(false)
     toast.success(`Published ${result.added}${result.skipped ? ` · ${result.skipped} duplicates skipped` : ""}.`)
     setDraft("")
+    setSourceNote("")
     router.refresh()
   })
 
@@ -115,7 +119,7 @@ export function TabPortfolios({ committees }: { committees: ClientCommittee[] })
       <div className="flex flex-col gap-4 border-y border-border py-5 md:flex-row md:items-end md:justify-between">
         <div className="space-y-2">
           <Label>Working committee</Label>
-          <Select value={selectedId} onValueChange={(value) => switchCommittee(value ?? "")}>
+          <Select value={selectedId} disabled={isPending} onValueChange={(value) => switchCommittee(value ?? "")}>
             <SelectTrigger className="h-12 w-full text-base md:w-96">
               <span className="truncate">{selected?.name ?? "Choose a committee"}</span>
             </SelectTrigger>
@@ -137,20 +141,37 @@ export function TabPortfolios({ committees }: { committees: ClientCommittee[] })
             <Button onClick={handleGenerate} disabled={isPending} className="h-11 flex-1"><Sparkles />{isPending ? "Thinking…" : "Generate ranked draft"}</Button>
           </div>
           <div className="space-y-2 border-t border-border pt-5">
-            <Label htmlFor="matrix-sheet">Or load the matrix from a sheet</Label>
+            <Label htmlFor="matrix-sheet">Import from Google Sheets</Label>
             <div className="flex gap-2">
               <Input id="matrix-sheet" value={sheetUrl} onChange={(e) => setSheetUrl(e.target.value)} placeholder="https://docs.google.com/spreadsheets/..." className="h-11 flex-1" />
-              <Button variant="outline" onClick={handleLoadSheet} disabled={isPending || !sheetUrl.trim()} className="h-11"><SheetIcon />{isPending ? "Reading…" : "Load"}</Button>
+              <Button variant="outline" onClick={() => handleLoadSheet()} disabled={isPending || !sheetUrl.trim()} className="h-11"><SheetIcon /> Load</Button>
+            </div>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <Button size="sm" variant="ghost" onClick={() => handleLoadSheet(true)} disabled={isPending || !sheetUrl.trim()}>
+                <Sparkles /> Suggest columns with AI
+              </Button>
+              <p className="text-xs text-muted-foreground">For unusual layouts. AI reads the headings.</p>
             </div>
           </div>
-          <p className="text-xs text-muted-foreground">Ranked by relevance to the agenda. Crisis committees get no reporters.</p>
         </section>
 
         <section className="space-y-4">
           <div className="flex items-end justify-between gap-4"><h3 className="text-sm font-semibold">Draft</h3><Badge variant="outline">Name | {tagLabel} | Rank</Badge></div>
-          <Textarea value={draft} onChange={(e) => setDraft(e.target.value)} rows={14} className="font-mono text-sm leading-7" placeholder={`India | Member | 1\nUnited States | Non-member | 2`} />
-          {sourceNote && <p className="border-l-2 border-gold-500 pl-4 text-sm leading-relaxed text-muted-foreground"><strong className="text-foreground">Verification note:</strong> {sourceNote}</p>}
-          <div className="flex justify-end"><Button onClick={handlePublish} disabled={isPending || !draft.trim()}><Plus /> Publish reviewed draft</Button></div>
+          <Textarea aria-label="Matrix draft" disabled={isPending} value={draft} onChange={(e) => setDraft(e.target.value)} rows={14} className="font-mono text-sm leading-7" placeholder={`India | Member | 1\nUnited States | Non-member | 2`} />
+          {sourceNote && <p role="status" className="border-l-2 border-gold-500 pl-4 text-sm leading-relaxed text-muted-foreground">{sourceNote}</p>}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-muted-foreground">Review the names, {tagLabel.toLowerCase()} and ranks before publishing.</p>
+            <Button onClick={() => setReviewOpen(true)} disabled={isPending || !draftEntries.length}>Review and publish</Button>
+          </div>
+          <ConfirmDialog
+            open={reviewOpen}
+            onOpenChange={setReviewOpen}
+            title="Publish this matrix draft?"
+            description={`This will add up to ${draftEntries.length} seats to ${selected.name}. Check the draft and resolve any seats already allotted in your sheet before confirming.`}
+            confirmLabel="Publish seats"
+            pending={isPending}
+            onConfirm={handlePublish}
+          />
         </section>
       </div>}
 

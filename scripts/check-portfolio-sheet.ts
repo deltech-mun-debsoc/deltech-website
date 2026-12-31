@@ -55,6 +55,21 @@ import { lineFor, parseDraft } from "../src/app/(admin)/admin/(event)/config/_li
   assert.equal(portfoliosFromSheetRows([]).nameColumn, null, "an empty sheet finds nothing, rather than guessing")
 }
 
+// A suggested mapping can select unusual headings without replacing any row values.
+{
+  const rows = [
+    { Desk: "Agenda", Representative: "Japan", Standing: "Observer", Allotment: "Filled" },
+    { Desk: "Agenda", Representative: "France", Standing: "Member", Allotment: "" },
+  ]
+  const mapped = portfoliosFromSheetRows(rows, { nameColumn: "Representative", tagColumn: "Standing" })
+  assert.deepEqual(mapped.entries, [
+    { name: "Japan", tag: "Observer", priority: 1 },
+    { name: "France", tag: "Member", priority: 2 },
+  ])
+  assert.equal(mapped.alreadyAllotted, 1)
+  assert.equal(portfoliosFromSheetRows(rows, { nameColumn: "Representative", tagColumn: null }).entries[0].tag, undefined)
+}
+
 // ── Name tidying only touches what was clearly a slip ───────────────────────
 {
   assert.equal(cleanPortfolioName("egypt"), "Egypt")

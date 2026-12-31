@@ -10,7 +10,6 @@ import { Separator } from "@/components/ui/separator"
 import { toast } from "sonner"
 import {
   IMPORT_FIELDS,
-  mappedRowSchema,
   applyMapping,
   type ColumnMapping,
   type ValidatedRow,
@@ -19,7 +18,8 @@ import {
 
 import type { ImportPresetRecord } from "../actions"
 import { saveImportPreset, deleteImportPreset } from "../actions"
-import { suggestMappingWithGemini, cleanImportRowsWithGemini } from "../actions-ai"
+import { suggestImportMapping, prepareImportReview } from "../actions-ai"
+import { Checkbox } from "@/components/ui/checkbox"
 
 const NONE_SENTINEL = "__none__"
 
@@ -28,7 +28,6 @@ interface Props {
   rawRows:            Record<string, string>[]
   mapping:            ColumnMapping
   presets:            ImportPresetRecord[]
-  committeeNames:     string[]
   defaultInstitution: string
   onMappingChange:    (m: ColumnMapping) => void
   onPresetsChange:    (p: ImportPresetRecord[]) => void
@@ -41,7 +40,6 @@ export function StepMapping({
   rawRows,
   mapping,
   presets,
-  committeeNames,
   defaultInstitution,
   onMappingChange,
   onPresetsChange,
@@ -54,6 +52,7 @@ export function StepMapping({
   const [deleting,      startDelete]      = useTransition()
   const [aiSuggesting,  startAiSuggest]   = useTransition()
   const [proceeding,    startProceed]     = useTransition()
+  const [suggestCommittees, setSuggestCommittees] = useState(false)
 
   const setField = (key: keyof ColumnMapping, col: string) => {
     onMappingChange({ ...mapping, [key]: col === NONE_SENTINEL ? undefined : col })
@@ -63,48 +62,37 @@ export function StepMapping({
     .filter((f) => f.required)
     .every((f) => !!mapping[f.key])
 
-  // ── Auto-map with AI ──────────────────────────────────────────────────────
   const handleAISuggest = () => {
     startAiSuggest(async () => {
-      const result = await suggestMappingWithGemini(headers, rawRows.slice(0, 5))
+      const result = await suggestImportMapping(headers)
       if (!result.success || !result.mapping) {
-        toast.error(result.error ?? "AI mapping failed.")
+        toast.error(result.error ?? "AI suggestions are unavailable.")
         return
       }
-      onMappingChange(result.mapping)
-      const count = Object.values(result.mapping).filter(Boolean).length
-      toast.success(`AI mapped ${count} column${count !== 1 ? "s" : ""}.`)
+      const next = { ...mapping }
+      let count = 0
+      for (const { key } of IMPORT_FIELDS) {
+        const column = result.mapping[key]
+        if (column && !next[key] && !Object.values(next).includes(column)) {
+          next[key] = column
+          count++
+        }
+      }
+      onMappingChange(next)
+      toast.info(count ? `Review ${count} suggested column matches below.` : "No additional column matches found.")
     })
   }
 
-  // ── Preview, always normalises with AI ──────────────────────────────────
   const handleNext = () => {
     startProceed(async () => {
-      const prelimRows = rawRows.map((r) => applyMapping(r, mapping, defaultInstitution))
-
-      const cleanResult = await cleanImportRowsWithGemini(prelimRows, committeeNames)
-
-      let validated: ValidatedRow[]
-
-      if (!cleanResult.success || !cleanResult.cleaned) {
-        if (cleanResult.rateLimited) {
-          toast.error("AI quota exceeded, please retry in a few minutes.")
-          return
-        }
-        toast.warning(cleanResult.error ?? "AI normalisation failed, showing raw values.")
-        validated = rawRows.map((r, i) => {
-          const mapped = applyMapping(r, mapping, defaultInstitution)
-          const parse  = mappedRowSchema.safeParse(mapped)
-          const errors = parse.success ? [] : parse.error.issues.map((e) => e.message)
-          return { index: i, raw: r, mapped, errors }
-        })
-      } else {
-        validated = validatedFromCleaned(cleanResult.cleaned, rawRows)
-        const noteCount = cleanResult.cleaned.filter((c) => c._note).length
-        if (noteCount > 0) toast.info(`AI normalised ${noteCount} row${noteCount !== 1 ? "s" : ""}.`)
+      const rows = rawRows.map((row) => applyMapping(row, mapping, defaultInstitution))
+      const result = await prepareImportReview(rows, suggestCommittees)
+      if (!result.cleaned) {
+        toast.error(result.error ?? "Could not prepare the review.")
+        return
       }
-
-      onNext(mapping, validated)
+      if (result.warning) toast.warning(result.warning)
+      onNext(mapping, validatedFromCleaned(result.cleaned, rawRows))
     })
   }
 
@@ -157,6 +145,7 @@ export function StepMapping({
                 <button
                   className="text-xs font-medium text-foreground hover:text-primary"
                   onClick={() => handleLoadPreset(p.id)}
+                  disabled={aiSuggesting || proceeding}
                 >
                   {p.name}
                   {p.partner && (
@@ -180,13 +169,13 @@ export function StepMapping({
 
       {/* Column mapping */}
       <div>
-        <div className="mb-3 flex items-center justify-between">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div>
             <p className="text-xs font-semibold text-muted-foreground">
               Column mapping
             </p>
             <p className="mt-0.5 text-xs text-muted-foreground">
-              AI will normalise data regardless of how the columns are labelled.
+              Match the required fields below. AI suggestions use column headings only.
             </p>
           </div>
           <Button
@@ -200,7 +189,7 @@ export function StepMapping({
             ) : (
               <Sparkles className="mr-1.5 size-3.5" />
             )}
-            {aiSuggesting ? "Detecting…" : "Auto-detect columns"}
+            {aiSuggesting ? "Detecting…" : "Suggest matches with AI"}
           </Button>
         </div>
         {/* x-auto, not hidden: on a narrow screen a clipped mapping table hides the
@@ -238,6 +227,7 @@ export function StepMapping({
                       <Select
                         items={[{ value: NONE_SENTINEL, label: "Skip" }, ...headers.map((h) => ({ value: h, label: h }))]}
                         value={selected ?? NONE_SENTINEL}
+                        disabled={aiSuggesting || proceeding}
                         onValueChange={(v) => { if (v !== null) setField(field.key, v) }}
                       >
                         <SelectTrigger className="h-8 w-48 text-xs">
@@ -295,14 +285,23 @@ export function StepMapping({
         </div>
       </div>
 
-      {/* Navigation */}
-      <div className="flex items-center justify-between pt-1">
-        <Button variant="ghost" onClick={onBack} disabled={proceeding}>← Back</Button>
-        <Button onClick={handleNext} disabled={!requiredMapped || proceeding}>
+      <label className="flex items-start gap-3 rounded-lg border border-border bg-muted/30 p-4">
+        <Checkbox checked={suggestCommittees} onCheckedChange={setSuggestCommittees} disabled={proceeding} className="mt-0.5" />
+        <span className="space-y-1">
+          <span className="block text-sm font-medium">Suggest matches for unfamiliar committee names</span>
+          <span className="block text-xs text-muted-foreground">
+            AI receives the unmatched committee answers and offers suggestions for you to accept in the preview.
+          </span>
+        </span>
+      </label>
+
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+        <Button variant="ghost" onClick={onBack} disabled={proceeding || aiSuggesting}>← Back</Button>
+        <Button onClick={handleNext} disabled={!requiredMapped || proceeding || aiSuggesting}>
           {proceeding ? (
             <>
               <Loader2 className="mr-2 size-4 animate-spin" />
-              Normalising…
+              Preparing preview…
             </>
           ) : (
             <>Preview {rawRows.length} rows →</>

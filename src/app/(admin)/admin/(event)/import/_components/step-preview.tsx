@@ -423,7 +423,7 @@ export function StepPreview({
       <div className="flex items-center justify-between">
         <Button variant="ghost" onClick={onBack}>← Back</Button>
         <Button onClick={onNext} disabled={!canProceed}>
-          Import {validCount} delegates →
+          Review import ({validCount})
         </Button>
       </div>
     </div>

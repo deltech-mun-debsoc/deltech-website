@@ -44,17 +44,23 @@ export function cleanPortfolioName(raw: unknown): string {
     .join(" ")
 }
 
-export function portfoliosFromSheetRows(rows: Record<string, unknown>[]): PortfolioSheetResult {
+export function portfoliosFromSheetRows(
+  rows: Record<string, unknown>[],
+  columns?: { nameColumn: string; tagColumn: string | null },
+): PortfolioSheetResult {
   const headers = rows.length > 0 ? Object.keys(rows[0]) : []
   const trimmed = (h: string) => h.trim()
 
   const nameColumn =
+    columns?.nameColumn ??
     headers.find((h) => NAME_HEADER.test(trimmed(h))) ??
     // No recognisable header: the first column that isn't a serial number or an
     // allotment column is, in practice, the names.
     headers.find((h) => !SERIAL_HEADER.test(trimmed(h)) && !ALLOT_HEADER.test(trimmed(h)) && !TAG_HEADER.test(trimmed(h))) ??
     null
-  const tagColumn = headers.find((h) => h !== nameColumn && TAG_HEADER.test(trimmed(h))) ?? null
+  const tagColumn = columns
+    ? columns.tagColumn
+    : headers.find((h) => h !== nameColumn && TAG_HEADER.test(trimmed(h))) ?? null
   const allotColumn = headers.find((h) => ALLOT_HEADER.test(trimmed(h))) ?? null
 
   const entries: PortfolioEntry[] = []
