@@ -52,9 +52,9 @@ separate; runtime credentials live only in that server's `/srv/mun/app.env`.
 | Cron jobs | GitHub Actions calls production routes | never scheduled |
 | Google Sheet | the real public sheet | empty by default, so the sync is a no-op |
 
-Email is deliberately still live, so you can test deliverability. It cannot
-reach a delegate: `EMAIL_REDIRECT_TO` sends every message to one inbox instead.
-**If that variable is ever unset, staging starts mailing real people.**
+Staging Compose sets `EMAIL_REDIRECT_TO` to `amitkr05122005@gmail.com`.
+All application emails go to that inbox, with the intended recipient in the
+subject. This includes sign-in links.
 
 ## For maintainers
 
@@ -138,10 +138,8 @@ that works is a paired override, e.g. `text-gold-700 dark:text-gold-300`.
 
 ## Known sharp edges
 
-- **Razorpay emails the customer itself.** `notify: { email: true }` in
-  `src/lib/payments/razorpay.ts` means Razorpay sends its own mail, which
-  `EMAIL_REDIRECT_TO` cannot intercept. Test-mode keys are the only thing
-  preventing a real payment email — the key scope on staging is load-bearing.
+- **Razorpay notifications are disabled on staging.** The app sends the
+  payment link in its own redirected email. Use test-mode keys for staging payments.
 - **Real form submissions reach staging.** `docs/apps-script/gform-webhook.gs`
   posts every live submission to production *and* staging, by design. With live
   email, staging will send that person a duplicate registration email — again,

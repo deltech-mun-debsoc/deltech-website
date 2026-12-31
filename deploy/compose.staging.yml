@@ -30,6 +30,7 @@ services:
     env_file: app.env
     environment:
       NODE_OPTIONS: --max-old-space-size=300
+      EMAIL_REDIRECT_TO: amitkr05122005@gmail.com
     volumes:
       - nextcache:/app/.next/cache
     mem_limit: 450m

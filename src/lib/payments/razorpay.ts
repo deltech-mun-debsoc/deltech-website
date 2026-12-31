@@ -37,7 +37,7 @@ export class RazorpayProvider implements PaymentProvider {
         currency: "INR",
         description: "DelTech MUN Registration Fee",
         customer: { email },
-        notify: { email: true },
+        notify: { email: process.env.APP_ENV !== "staging" },
         reminder_enable: false,
         notes: { delegateId },
         // After payment, Razorpay redirects back to our pay page
