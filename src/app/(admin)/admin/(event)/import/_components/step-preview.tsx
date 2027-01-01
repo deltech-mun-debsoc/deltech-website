@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Badge } from "@/components/ui/badge"
 import type { ValidatedRow, MappedRow, CommitteeField } from "@/lib/schemas/import"
-import { mappedRowSchema, unresolvedCommittees } from "@/lib/schemas/import"
+import { mappedRowSchema, sourceAllotmentColumns, unresolvedCommittees } from "@/lib/schemas/import"
 
 // ── Editable cell ────────────────────────────────────────────────────────────
 
@@ -189,6 +189,9 @@ export function StepPreview({
     return parse.success ? [] : parse.error.issues.map((e) => e.message)
   }
 
+  const headers = Object.keys(validated[0]?.raw ?? {})
+  const allotmentColumns = sourceAllotmentColumns(headers)
+  const showAllotments = allotmentColumns.length > 0
   const hiddenCount = hidden.size
 
   return (
@@ -221,7 +224,7 @@ export function StepPreview({
             <span className="text-muted-foreground">skipped</span>
           </div>
         )}
-        <p className="text-xs text-muted-foreground">Click any cell to edit · hover column header to delete it</p>
+        <p className="text-xs text-muted-foreground">Click a delegate field to edit it. Sheet allotments are shown for reference.</p>
         <div className="ml-auto flex flex-wrap gap-2">
           {hiddenCount > 0 && (
             <button
@@ -237,16 +240,16 @@ export function StepPreview({
               const errorIndices = new Set(
                 validated.filter((r) => revalidateErrors(r).length > 0).map((r) => r.index),
               )
-              onSkipChange(errorIndices)
+              onSkipChange(new Set([...skipped, ...errorIndices]))
             }}
           >
             Skip all errors
           </button>
           <button
             className="text-xs text-muted-foreground hover:text-foreground underline-offset-2 hover:underline"
-            onClick={() => onSkipChange(new Set())}
+            onClick={() => onSkipChange(new Set(validated.filter((r) => r.skip).map((r) => r.index)))}
           >
-            Unskip all
+            Reset skips
           </button>
         </div>
       </div>
@@ -290,7 +293,8 @@ export function StepPreview({
                   <ColHeader label="Note" onDelete={() => deleteColumn("note")} />
                 </th>
               )}
-              <th className="px-3 py-2 text-left text-xs font-medium text-muted-foreground">Status</th>
+              {showAllotments && <th scope="col" className="px-3 py-2 text-left text-xs font-medium text-muted-foreground">Existing allotment in sheet</th>}
+              <th scope="col" className="px-3 py-2 text-left text-xs font-medium text-muted-foreground">Review status</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
@@ -299,6 +303,11 @@ export function StepPreview({
               const errors    = revalidateErrors(row)
               const hasErrors = errors.length > 0
               const open      = undecided(row)
+              const missingNames = [...new Set(open.map((field) => row.mapped[field]))]
+              const allotments = allotmentColumns.flatMap((column) => {
+                const value = row.raw[column]?.trim()
+                return value ? [{ column, value }] : []
+              })
               return (
                 <tr
                   key={row.index}
@@ -320,7 +329,7 @@ export function StepPreview({
                       onSave={(v) => onRowUpdate(row.index, "fullName", v)}
                     />
                     {/* What cleaning changed, in the open rather than a tooltip. */}
-                    {row.aiNote && <p className="text-[10px] text-muted-foreground">{`Changed: ${row.aiNote}`}</p>}
+                    {row.aiNote && !row.skip && <p className="text-[10px] text-muted-foreground">{`Changed: ${row.aiNote}`}</p>}
                   </td>
 
                   {/* Email, not deletable */}
@@ -397,19 +406,37 @@ export function StepPreview({
                     </td>
                   )}
 
-                  <td className="px-3 py-2">
+                  {showAllotments && (
+                    <td className="min-w-[150px] px-3 py-2 align-top text-xs">
+                      {allotments.length > 0 ? (
+                        <ul className="space-y-1">
+                          {allotments.map(({ column, value }) => (
+                            <li key={column}>
+                              {allotmentColumns.length > 1 && <span className="block text-muted-foreground">{column}</span>}
+                              <span className="whitespace-pre-line">{value}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : <span className="text-muted-foreground">None recorded</span>}
+                    </td>
+                  )}
+                  <td className="min-w-[136px] px-3 py-2 align-top">
                     {isSkipped ? (
-                      <Badge variant="outline" className="text-[10px]">skip</Badge>
-                    ) : !hasErrors && open.length > 0 ? (
-                      <p className="text-[10px] text-amber-700 dark:text-amber-300">Choose a committee</p>
-                    ) : hasErrors ? (
-                      <div className="space-y-0.5">
-                        {errors.map((e, i) => (
-                          <p key={i} className="text-[10px] text-destructive">{e}</p>
-                        ))}
-                      </div>
+                      <>
+                        <Badge variant="outline" className="text-[10px]">{row.skip ? "Auto-skipped" : "Skipped"}</Badge>
+                        {row.skip && <p className="mt-1 text-xs text-muted-foreground">{row.aiNote}</p>}
+                      </>
                     ) : (
-                      <CheckCircle2 className="size-4 text-green-600" />
+                      <div className="space-y-1">
+                        {open.length > 0 && (
+                          <div className="text-xs text-amber-700 dark:text-amber-300">
+                            <p className="font-medium">{missingNames.length === 1 ? "Missing committee" : "Missing committees"}</p>
+                            <p>{missingNames.join(", ")}</p>
+                          </div>
+                        )}
+                        {errors.map((error, index) => <p key={index} className="text-xs text-destructive">{error}</p>)}
+                        {!hasErrors && open.length === 0 && <CheckCircle2 className="size-4 text-green-600" aria-label="Ready to import" />}
+                      </div>
                     )}
                   </td>
                 </tr>

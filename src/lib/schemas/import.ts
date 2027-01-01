@@ -80,7 +80,7 @@ export function scoreImportHeadings(headers: string[]): number {
 const looksLikeEmail = (text: string) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(text.trim())
 
 export function isNonDelegateRow(row: MappedRow): boolean {
-  if (looksLikeEmail(row.email)) return false
+  if (looksLikeEmail(row.email.replace(/\s+/g, ""))) return false
   if (!row.fullName && !row.email) return true
   const label = row.fullName || row.email
   return /^(?:full ?name|delegate ?name|name of (?:the )?delegate|name|participant|sr\.? ?no\.?|s\.? ?no\.?|#|count|(?:grand )?total(?: (?:amount|delegates?|fees?))?(?:\s*[-:\u2013]\s*.*)?)$/i.test(label.trim())
@@ -131,6 +131,13 @@ export const COMMITTEE_FIELDS: CommitteeField[] = ["committee", "committee2", "c
 export function unresolvedCommittees(row: MappedRow, committeeNames: string[]): CommitteeField[] {
   const known = new Set(committeeNames.map(committeeKey))
   return COMMITTEE_FIELDS.filter((f) => row[f]?.trim() && !known.has(committeeKey(row[f]!)))
+}
+
+// These columns describe seats already recorded in the source. Keep them out of
+// the delegate mapping so a spreadsheet's allotment cannot become a preference.
+export function sourceAllotmentColumns(headers: string[]): string[] {
+  const label = /^(?:(?:existing|current|final) )?(?:allotments?|allocations?|(?:assigned|allotted|allocated) (?:portfolios?|countries|country|seats?|committees?)|(?:portfolios?|seats?|committees?) (?:assigned|allotted|allocated))$/
+  return headers.filter((heading) => label.test(heading.toLowerCase().replace(/\s+\(\d+\)$/, "").replace(/[^a-z]+/g, " ").trim()))
 }
 
 export const mappedRowSchema = z.object({

@@ -5,7 +5,7 @@ import { callAI } from "@/lib/ai"
 import { requireStaff } from "@/lib/authz"
 import { CapabilityError, requireCapability } from "@/lib/event"
 import { getCommitteeRefs, mergeAiRow, normalizeRow } from "@/lib/intake"
-import { COMMITTEE_FIELDS, IMPORT_FIELDS, isNonDelegateRow, type ColumnMapping, type MappedRow } from "@/lib/schemas/import"
+import { COMMITTEE_FIELDS, IMPORT_FIELDS, isNonDelegateRow, sourceAllotmentColumns, type ColumnMapping, type MappedRow } from "@/lib/schemas/import"
 import type { CleanedRow } from "@/lib/intake"
 
 // ---------------------------------------------------------------------------
@@ -23,10 +23,12 @@ export async function suggestImportMapping(
     throw err
   }
 
+  const allotments = new Set(sourceAllotmentColumns(headers))
+  const mappingHeaders = headers.filter((header) => !allotments.has(header))
   const prompt = `You are helping import delegate data for a Model United Nations (MUN) conference.
 
 Column headers from the uploaded spreadsheet:
-${JSON.stringify(headers)}
+${JSON.stringify(mappingHeaders)}
 
 Map each of our system fields to the best-matching column header from the list above.
 The value must be the EXACT header string as it appears in the list, or null if no confident match.
@@ -65,7 +67,7 @@ Respond with a JSON object using exactly these keys (string value = the exact ma
     const mapping: ColumnMapping = {}
     for (const { key } of IMPORT_FIELDS) {
       const column = result[key]
-      if (column && headers.includes(column) && !Object.values(mapping).includes(column)) {
+      if (column && mappingHeaders.includes(column) && !Object.values(mapping).includes(column)) {
         mapping[key] = column
       }
     }
@@ -95,8 +97,10 @@ export async function prepareImportReview(
   const cleaned = rows.map((input): CleanedRow => {
     const prepared = normalizeRow(input, committees)
     const row = prepared.row
-    if (isNonDelegateRow(row)) {
-      return { ...row, _note: "Looks like a heading, summary or empty row", _skip: true }
+    // Preserve the original heading or footer text for classification. Email
+    // normalization removes whitespace, including the space in "Total Amount".
+    if (isNonDelegateRow(input)) {
+      return { ...input, _note: "Heading, summary or empty row", _skip: true }
     }
     if (suggestCommittees) prepared.unresolved.forEach((answer) => unresolved.add(answer))
     const changed: string[] = []

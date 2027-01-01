@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import ExcelJS from "exceljs"
-import { isNonDelegateRow, scoreDelegateTable, suggestDelegateFileMapping } from "../src/lib/schemas/import"
+import { applyMapping, isNonDelegateRow, scoreDelegateTable, sourceAllotmentColumns, suggestDelegateFileMapping } from "../src/lib/schemas/import"
 import { readTabularUpload } from "../src/lib/tabular-upload"
 
 async function main() {
@@ -34,6 +34,14 @@ async function main() {
   assert.equal(mapping.portfolio2, "Preferred Portfolio (2)")
   assert.equal(mapping.note, "Remarks (if any)")
   assert.equal(isNonDelegateRow({ fullName: "Total Amount - 100", email: "" }), true)
+  const jmcColumns = ["Full Name", "Email ID", "Committee Preference 1", "Preferred Portfolio", "Allotted Portfolios"]
+  const jmcFooter = { "Full Name": "", "Email ID": "Total Amount - Rs. 16,000" }
+  const jmcMapping = suggestDelegateFileMapping(jmcColumns, [jmcFooter])
+  assert.equal(isNonDelegateRow(applyMapping(jmcFooter, jmcMapping)), true)
+  assert.equal(isNonDelegateRow({ fullName: "Total", email: "real @ example.test" }), false)
+  assert.deepEqual(sourceAllotmentColumns(jmcColumns), ["Allotted Portfolios"])
+  assert.equal(jmcMapping.portfolio, "Preferred Portfolio")
+  assert.deepEqual(sourceAllotmentColumns(["Existing Allotment", "Assigned Seat", "Committee Preference 1"]), ["Existing Allotment", "Assigned Seat"])
   assert.equal(isNonDelegateRow({ fullName: "Total", email: "real@example.test" }), false)
   assert.equal(isNonDelegateRow({ fullName: "Incomplete delegate", email: "" }), false)
   assert.equal((await readTabularUpload(xlsx, { headerRow: 83, detectLayout: { worksheet: "Overflow", score: scoreDelegateTable } })).worksheet, "Overflow")
