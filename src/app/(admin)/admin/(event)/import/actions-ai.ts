@@ -5,7 +5,7 @@ import { callAI } from "@/lib/ai"
 import { requireStaff } from "@/lib/authz"
 import { CapabilityError, requireCapability } from "@/lib/event"
 import { getCommitteeRefs, mergeAiRow, normalizeRow } from "@/lib/intake"
-import { COMMITTEE_FIELDS, IMPORT_FIELDS, type ColumnMapping, type MappedRow } from "@/lib/schemas/import"
+import { COMMITTEE_FIELDS, IMPORT_FIELDS, isNonDelegateRow, type ColumnMapping, type MappedRow } from "@/lib/schemas/import"
 import type { CleanedRow } from "@/lib/intake"
 
 // ---------------------------------------------------------------------------
@@ -76,7 +76,6 @@ Respond with a JSON object using exactly these keys (string value = the exact ma
   }
 }
 
-const JUNK_NAME = /^(name|full ?name|delegate ?name|participant|sr\.? ?no\.?|s\.? ?no\.?|#|total|count)$/i
 const suggestionsSchema = z.object({ matches: z.array(z.string().nullable()) })
 
 export async function prepareImportReview(
@@ -96,8 +95,8 @@ export async function prepareImportReview(
   const cleaned = rows.map((input): CleanedRow => {
     const prepared = normalizeRow(input, committees)
     const row = prepared.row
-    if (JUNK_NAME.test(input.fullName ?? "") || (!row.email && !row.fullName)) {
-      return { ...row, _note: "Looks like a heading or empty row", _skip: true }
+    if (isNonDelegateRow(row)) {
+      return { ...row, _note: "Looks like a heading, summary or empty row", _skip: true }
     }
     if (suggestCommittees) prepared.unresolved.forEach((answer) => unresolved.add(answer))
     const changed: string[] = []

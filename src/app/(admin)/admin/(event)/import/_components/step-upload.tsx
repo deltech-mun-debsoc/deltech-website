@@ -6,25 +6,35 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { toast } from "sonner"
-import { parseUpload } from "../actions"
+import { parseUpload, type ImportFileLayout } from "../actions"
 
 interface Props {
   onParsed: (
     headers: string[],
     rows: Record<string, string>[],
     defaultInstitution: string,
+    layout: ImportFileLayout,
   ) => void
 }
 
 export function StepUpload({ onParsed }: Props) {
   const inputRef = useRef<HTMLInputElement>(null)
   const [file,        setFile]        = useState<File | null>(null)
-  const [institution, setInstitution] = useState("")
+  const [institution, setInstitution] = useState<string | null>(null)
   const [headerRow, setHeaderRow] = useState("")
+  const [worksheet, setWorksheet] = useState("")
+  const [worksheetNames, setWorksheetNames] = useState<string[]>([])
+  const [foundInstitution, setFoundInstitution] = useState("")
   const [drag,        setDrag]        = useState(false)
   const [pending,     startTransition] = useTransition()
 
-  const handleFile = (f: File) => setFile(f)
+  const handleFile = (f: File) => {
+    setFile(f)
+    setWorksheet("")
+    setWorksheetNames([])
+    setHeaderRow("")
+    setFoundInstitution("")
+  }
 
   const handleParse = () => {
     if (!file) return
@@ -32,13 +42,15 @@ export function StepUpload({ onParsed }: Props) {
       const fd = new FormData()
       fd.append("file", file)
       if (headerRow.trim()) fd.set("headerRow", headerRow.trim())
+      if (worksheet) fd.set("worksheet", worksheet)
       const result = await parseUpload(fd)
-      if (!result.success || !result.headers || !result.rows) {
+      if (!result.success || !result.headers || !result.rows || !result.layout) {
         toast.error(result.error ?? "Failed to parse file.")
         return
       }
-      if (result.headerRow && result.headerRow > 1) toast.info(`Using row ${result.headerRow} as the headings.`)
-      onParsed(result.headers, result.rows, institution.trim())
+      setWorksheetNames(result.layout.worksheetNames)
+      setFoundInstitution(result.layout.suggestedInstitution ?? "")
+      onParsed(result.headers, result.rows, (institution ?? result.layout.suggestedInstitution ?? "").trim(), result.layout)
     })
   }
 
@@ -51,9 +63,9 @@ export function StepUpload({ onParsed }: Props) {
         </Label>
         <Input
           id="institution"
-          placeholder="e.g. Amity University, Noida"
+          placeholder={foundInstitution || "e.g. Amity University, Noida"}
           className="h-9 text-sm"
-          value={institution}
+          value={institution ?? foundInstitution}
           onChange={(e) => setInstitution(e.target.value)}
         />
       </div>
@@ -99,6 +111,15 @@ export function StepUpload({ onParsed }: Props) {
 
       {file && (
         <div className="flex flex-wrap items-end justify-between gap-4">
+          {worksheetNames.length > 1 && (
+            <div className="space-y-1.5">
+              <Label htmlFor="import-worksheet">Worksheet</Label>
+              <select id="import-worksheet" className="h-9 rounded-md border border-input bg-background px-3 text-sm" value={worksheet} onChange={(event) => setWorksheet(event.target.value)}>
+                <option value="">Auto-detect</option>
+                {worksheetNames.map((name) => <option key={name}>{name}</option>)}
+              </select>
+            </div>
+          )}
           <div className="space-y-1.5">
             <Label htmlFor="import-heading-row">Header row</Label>
             <Input id="import-heading-row" type="number" min={1} step={1} placeholder="Auto-detect" value={headerRow} onChange={(e) => setHeaderRow(e.target.value)} />
