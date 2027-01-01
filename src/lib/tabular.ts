@@ -10,9 +10,10 @@ export function safeSpreadsheetCell(value: string | number): string | number {
   return typeof value === "string" && /^[\t\r ]*[=+\-@]/.test(value) ? `'${value}` : value
 }
 
-export function parseCsvRecords(csv: string, skipEmptyLines = true): string[][] {
+export function parseCsvRecords(csv: string, skipEmptyLines = true, delimiter = ","): string[][] {
   return parse(csv, {
     bom: true,
+    delimiter,
     skip_empty_lines: skipEmptyLines,
     relax_column_count: true,
     max_record_size: 1_000_000,

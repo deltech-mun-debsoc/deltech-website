@@ -6,7 +6,7 @@ import { audit } from "@/lib/audit"
 import { createDelegateFromRow } from "@/lib/intake"
 import { getContent } from "@/lib/settings"
 import { automaticIntakeAllowed } from "@/lib/event-state"
-import { readableRowError, scoreImportHeadings, type ColumnMapping, type MappedRow } from "@/lib/schemas/import"
+import { readableRowError, scoreDelegateTable, type ColumnMapping, type MappedRow } from "@/lib/schemas/import"
 import { readTabularUpload } from "@/lib/tabular-upload"
 
 // ---------------------------------------------------------------------------
@@ -19,7 +19,17 @@ export interface ParseResult {
   headers?:  string[]
   rows?:     Record<string, string>[]
   rowCount?: number
-  headerRow?: number
+  layout?: ImportFileLayout
+}
+
+export interface ImportFileLayout {
+  worksheet?: string
+  worksheetNames: string[]
+  headerRow: number
+  ambiguousLayout: boolean
+  headerDetected: boolean
+  repeatedHeaders: number
+  suggestedInstitution?: string
 }
 
 export async function parseUpload(formData: FormData): Promise<ParseResult> {
@@ -28,11 +38,20 @@ export async function parseUpload(formData: FormData): Promise<ParseResult> {
     const file = formData.get("file")
     if (!(file instanceof File)) return { success: false, error: "Choose a spreadsheet first." }
     const selected = formData.get("headerRow")
-    const result = await readTabularUpload(file, {
+    const selectedSheet = formData.get("worksheet")
+    const { rows, headers, preamble, ...layout } = await readTabularUpload(file, {
       headerRow: selected ? Number(selected) : undefined,
-      scoreHeaders: scoreImportHeadings,
+      detectLayout: { worksheet: typeof selectedSheet === "string" && selectedSheet ? selectedSheet : undefined, score: scoreDelegateTable },
     })
-    return { success: true, ...result, rowCount: result.rows.length }
+    const institutions = preamble.flatMap((row) => {
+      const label = row.findIndex((cell) => /^(?:(?:name of (?:the )?)?(?:institution|college|school|university)):?$/i.test(cell.trim()))
+      const value = label < 0 ? undefined : row.slice(label + 1).find((cell) => cell.trim())?.trim()
+      return value && value.length <= 160 && !value.includes("@") ? [value] : []
+    })
+    return {
+      success: true, rows, headers, rowCount: rows.length,
+      layout: { ...layout, headerDetected: Boolean(selected) || layout.headerDetected, suggestedInstitution: new Set(institutions).size === 1 ? institutions[0] : undefined },
+    }
   } catch (error) {
     return { success: false, error: error instanceof Error ? error.message : "Could not read the spreadsheet." }
   }

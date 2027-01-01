@@ -35,11 +35,11 @@ export function readableRowError(error: string): string {
 export type ColumnMapping = Partial<Record<ImportFieldKey, string>>
 
 const STANDARD_HEADINGS: Partial<Record<ImportFieldKey, string[]>> = {
-  fullName: ["full name", "name", "delegate name", "name of delegate", "participant name", "name of participant", "student name", "delegate full name"],
-  email: ["email", "email address", "email id", "delegate email", "student email", "personal email", "mail id"],
-  whatsapp: ["whatsapp", "whatsapp number", "phone", "phone number", "mobile", "mobile number", "contact number", "contact no", "delegate phone"],
+  fullName: ["full name", "name", "delegate name", "name of delegate", "participant name", "name of participant", "student name", "delegate full name", "participant s name", "name of the delegate", "name of the participant"],
+  email: ["email", "email address", "email id", "delegate email", "student email", "personal email", "mail id", "mail address", "email of delegate", "email id of delegate"],
+  whatsapp: ["whatsapp", "whatsapp number", "phone", "phone number", "mobile", "mobile number", "contact number", "contact no", "delegate phone", "whatsapp no", "mobile no", "phone no"],
   institution: ["institution", "college", "school", "university", "college name", "name of institution", "institution name"],
-  note: ["note", "remarks", "comments", "special requests"],
+  note: ["note", "remarks", "comments", "special requests", "remarks if any", "notes if any"],
 }
 
 function fieldForHeading(header: string): ImportFieldKey | undefined {
@@ -75,6 +75,46 @@ export function matchImportHeadings(headers: string[]): ColumnMapping {
 export function scoreImportHeadings(headers: string[]): number {
   const mapping = matchImportHeadings(headers)
   return Object.keys(mapping).length + (mapping.fullName && mapping.email ? 3 : 0)
+}
+
+const looksLikeEmail = (text: string) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(text.trim())
+
+export function isNonDelegateRow(row: MappedRow): boolean {
+  if (looksLikeEmail(row.email)) return false
+  if (!row.fullName && !row.email) return true
+  const label = row.fullName || row.email
+  return /^(?:full ?name|delegate ?name|name of (?:the )?delegate|name|participant|sr\.? ?no\.?|s\.? ?no\.?|#|count|(?:grand )?total(?: (?:amount|delegates?|fees?))?(?:\s*[-:\u2013]\s*.*)?)$/i.test(label.trim())
+}
+
+export function scoreDelegateTable(headers: string[], sample: string[][]): number {
+  const mapping = matchImportHeadings(headers)
+  const labels = headers.filter((cell) => !/^Column \d+$/.test(cell)).length
+  if (labels < 2 || headers.some(looksLikeEmail)) return 0
+  const emailColumn = headers.indexOf(mapping.email ?? "")
+  const sampleWithEmail = sample.filter((row) =>
+    emailColumn >= 0 ? looksLikeEmail(row[emailColumn] ?? "") : row.some(looksLikeEmail))
+  if (!sampleWithEmail.length) {
+    return mapping.email && mapping.fullName ? scoreImportHeadings(headers) : 0
+  }
+  if (!mapping.email && !mapping.fullName) return 0
+  return scoreImportHeadings(headers) + 10 + Math.min(sampleWithEmail.length, 3)
+}
+
+export function suggestDelegateFileMapping(headers: string[], rows: Record<string, string>[]): ColumnMapping {
+  const mapping = matchImportHeadings(headers)
+  if (mapping.email) return mapping
+
+  const used = new Set(Object.values(mapping))
+  const sample = rows.slice(0, 25)
+  const candidates = headers.filter((header) => {
+    if (used.has(header)) return false
+    const normalized = header.trim().toLowerCase()
+    if (/alternate|secondary|co[- ]?delegate|coordinator|head of|parent|teacher/.test(normalized)) return false
+    const filled = sample.map((row) => row[header]?.trim()).filter(Boolean) as string[]
+    return filled.length >= 2 && filled.filter(looksLikeEmail).length >= filled.length * 0.75
+  })
+  if (candidates.length === 1) mapping.email = candidates[0]
+  return mapping
 }
 
 // How committee answers are compared everywhere: case, spaces and punctuation

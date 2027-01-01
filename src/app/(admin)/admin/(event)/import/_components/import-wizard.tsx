@@ -6,11 +6,12 @@ import { cn } from "@/lib/utils"
 import {
   mappedRowSchema,
   matchImportHeadings,
+  suggestDelegateFileMapping,
   type ColumnMapping,
   type MappedRow,
   type ValidatedRow,
 } from "@/lib/schemas/import"
-import type { ImportPresetRecord } from "../actions"
+import type { ImportFileLayout, ImportPresetRecord } from "../actions"
 import { StepUpload } from "./step-upload"
 import { StepMapping } from "./step-mapping"
 import { StepPreview } from "./step-preview"
@@ -52,13 +53,16 @@ export function ImportWizard({ presets: initialPresets, committeeNames, start }:
   const [defaultInstitution, setDefaultInstitution] = useState("")
   const [presets,            setPresets]            = useState(initialPresets)
 
+  const [layout, setLayout] = useState<ImportFileLayout | null>(null)
+
   const currentIndex = STEPS.findIndex((item) => item.key === step)
 
-  const handleParsed = (parsedHeaders: string[], parsedRows: Record<string, string>[], institution: string) => {
+  const handleParsed = (parsedHeaders: string[], parsedRows: Record<string, string>[], institution: string, detected: ImportFileLayout) => {
     setHeaders(parsedHeaders)
     setRawRows(parsedRows)
     setDefaultInstitution(institution)
-    setMapping(matchImportHeadings(parsedHeaders))
+    setLayout(detected)
+    setMapping(suggestDelegateFileMapping(parsedHeaders, parsedRows))
     setValidated([])
     setSkipped(new Set())
     setStep("mapping")
@@ -128,8 +132,18 @@ export function ImportWizard({ presets: initialPresets, committeeNames, start }:
         })}
       </div>
 
-      {step === "upload" && (
+      <div hidden={step !== "upload"}>
         <StepUpload onParsed={handleParsed} />
+      </div>
+
+      {step === "mapping" && layout && (
+        <div className="space-y-1 rounded-lg border border-border bg-muted/30 px-4 py-3 text-sm">
+          <p className="font-medium">{[layout.worksheet, `Headings on row ${layout.headerRow}`, `${rawRows.length} rows to review`].filter(Boolean).join(" · ")}</p>
+          {defaultInstitution && <p className="text-muted-foreground">Default institution is {defaultInstitution}.</p>}
+          {layout.repeatedHeaders > 0 && <p className="text-muted-foreground">{layout.repeatedHeaders} repeated heading {layout.repeatedHeaders === 1 ? "row" : "rows"} skipped.</p>}
+          {layout.ambiguousLayout && <p className="text-muted-foreground">Several worksheets look like delegate lists. Check this tab or go back to choose another.</p>}
+          {!layout.headerDetected && <p className="text-muted-foreground">Check that this is the headings row. You can choose a different row before mapping.</p>}
+        </div>
       )}
 
       {step === "mapping" && (
