@@ -111,13 +111,17 @@ export function StepUpload({ onParsed }: Props) {
 
       {file && (
         <div className="flex flex-wrap items-end justify-between gap-4">
-          {worksheetNames.length > 1 && (
+          {file.name.toLowerCase().endsWith(".xlsx") && worksheetNames.length !== 1 && (
             <div className="space-y-1.5">
               <Label htmlFor="import-worksheet">Worksheet</Label>
-              <select id="import-worksheet" className="h-9 rounded-md border border-input bg-background px-3 text-sm" value={worksheet} onChange={(event) => setWorksheet(event.target.value)}>
-                <option value="">Auto-detect</option>
-                {worksheetNames.map((name) => <option key={name}>{name}</option>)}
-              </select>
+              {worksheetNames.length > 1 ? (
+                <select id="import-worksheet" className="h-9 rounded-md border border-input bg-background px-3 text-sm" value={worksheet} onChange={(event) => setWorksheet(event.target.value)}>
+                  <option value="">Auto-detect</option>
+                  {worksheetNames.map((name) => <option key={name}>{name}</option>)}
+                </select>
+              ) : (
+                <Input id="import-worksheet" placeholder="Auto-detect" value={worksheet} onChange={(event) => setWorksheet(event.target.value)} />
+              )}
             </div>
           )}
           <div className="space-y-1.5">
