@@ -2,8 +2,8 @@
 export const STATUS_META: Record<string, { label: string; dot: string; pill: string }> = {
   REGISTERED: { label: "Waiting", dot: "bg-amber-500", pill: "bg-amber-500/10 text-amber-700 dark:text-amber-300" },
   WAITLISTED: { label: "Waitlisted", dot: "bg-stone-400", pill: "bg-stone-500/10 text-stone-600 dark:text-stone-300" },
-  ALLOTTED: { label: "Seated, unpaid", dot: "bg-sky-500", pill: "bg-sky-500/10 text-sky-700 dark:text-sky-300" },
-  PAYMENT_SENT: { label: "Pay link sent", dot: "bg-sky-500", pill: "bg-sky-500/10 text-sky-700 dark:text-sky-300" },
+  ALLOTTED: { label: "Allotted", dot: "bg-sky-500", pill: "bg-sky-500/10 text-sky-700 dark:text-sky-300" },
+  PAYMENT_SENT: { label: "Payment requested", dot: "bg-violet-500", pill: "bg-violet-500/10 text-violet-700 dark:text-violet-300" },
   CONFIRMED: { label: "Confirmed", dot: "bg-emerald-500", pill: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300" },
   CANCELLED: { label: "Removed", dot: "bg-red-500", pill: "bg-red-500/10 text-red-700 dark:text-red-300" },
 }
@@ -24,10 +24,10 @@ STATUS_META[NEEDS_SEAT] = { label: "Accepted, needs a seat", dot: "bg-amber-500"
 export function stageOf(d: { status: string; allotment: { emailSentAt: string | Date | null } | null }) {
   if (d.status === "CONFIRMED" && !d.allotment) return statusMeta(NEEDS_SEAT)
   if (d.status === "CONFIRMED" && !d.allotment?.emailSentAt) {
-    return { ...statusMeta("CONFIRMED"), label: "Accepted, seat not sent" }
+    return { ...statusMeta("CONFIRMED"), label: "Allotted · draft" }
   }
   if (d.status === "REGISTERED" && d.allotment && !d.allotment.emailSentAt) {
-    return { ...statusMeta("REGISTERED"), label: "Seat drafted" }
+    return { ...statusMeta("ALLOTTED"), label: "Allotted · draft" }
   }
   return statusMeta(d.status)
 }

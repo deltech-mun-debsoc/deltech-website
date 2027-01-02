@@ -27,6 +27,7 @@ export default async function RegistrationsPage(props: {
   const source = get("source") ?? ""
   const isDtu = get("isDtu") ?? ""
   const needsAccommodation = get("needsAccommodation") ?? ""
+  const paymentProof = get("paymentProof") ?? ""
   const followUp = get("followUp") ?? ""
   const query = get("query") ?? ""
   const page = Math.max(1, parseInt(get("page") ?? "1", 10) || 1)
@@ -39,7 +40,7 @@ export default async function RegistrationsPage(props: {
   // to the committee dropdown, so the delegate list and its count spanned every
   // event: harmless while one existed, wrong the moment a second did.
   const where: Prisma.DelegateWhereInput = {
-    ...buildDelegateWhere({ q: q || undefined, committeeId: committeeId || undefined, status: status || undefined, source: source || undefined, isDtu: isDtu || undefined, needsAccommodation: needsAccommodation || undefined, followUp: followUp || undefined, query: query || undefined }),
+    ...buildDelegateWhere({ q: q || undefined, committeeId: committeeId || undefined, status: status || undefined, source: source || undefined, isDtu: isDtu || undefined, needsAccommodation: needsAccommodation || undefined, followUp: followUp || undefined, paymentProof: paymentProof || undefined, query: query || undefined }),
     ...scope,
   }
 
@@ -70,7 +71,7 @@ export default async function RegistrationsPage(props: {
   const [event, caps] = await Promise.all([getActiveEvent(), getEventCapabilities()])
   const intra = caps.intra
 
-  const filters = { q, committeeId, status, source, isDtu, needsAccommodation, followUp, query, page, perPage, sortBy, sortDir }
+  const filters = { q, committeeId, status, source, isDtu, needsAccommodation, followUp, paymentProof, query, page, perPage, sortBy, sortDir }
 
   return (
     <div className="space-y-6">

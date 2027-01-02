@@ -245,6 +245,7 @@ export async function GET(request: NextRequest) {
       needsAccommodation: sp.get("needsAccommodation") ?? undefined,
       // So exporting the payment chase list gives the same rows as the screen.
       followUp: sp.get("followUp") ?? undefined,
+      paymentProof: sp.get("paymentProof") ?? undefined,
       query: sp.get("query") ?? undefined,
       }),
     },

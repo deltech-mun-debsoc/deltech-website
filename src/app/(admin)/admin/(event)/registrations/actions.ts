@@ -3,6 +3,7 @@
 import { prisma } from "@/lib/prisma"
 import { requireStaff, requireAdmin } from "@/lib/authz"
 import { audit } from "@/lib/audit"
+import { RazorpayProvider } from "@/lib/payments/razorpay"
 import { getActiveProvider } from "@/lib/payments"
 import { delegateInclude, serializeDelegate, type SerializedDelegate, type EmailLogEntry } from "./_lib/types"
 import { sendAllotmentEmail, sendPaymentConfirmed, sendDelegateNotice, noticeForTemplate, sendRegistrationEmails, type DelegateNotice } from "@/lib/resend"
@@ -213,7 +214,7 @@ export async function addDelegate(
 
 export async function markPaidOffline(
   delegateId: string,
-  expectedProofAt?: string,
+  expectedProofAt?: string | null,
 ): Promise<{ success: boolean; error?: string; delegate?: SerializedDelegate }> {
   const session = await requireAdmin()
   try {
@@ -229,7 +230,7 @@ export async function markPaidOffline(
         where: {
           delegateId,
           status: { in: ["PENDING", "SENT", "FAILED"] },
-          ...(expectedProofAt ? { proofSubmittedAt: new Date(expectedProofAt) } : {}),
+          ...(expectedProofAt !== undefined ? { proofSubmittedAt: expectedProofAt ? new Date(expectedProofAt) : null } : {}),
         },
         data: { status: "OFFLINE", confirmedAt: new Date(), method: "upi_manual" },
       })
@@ -424,8 +425,11 @@ export async function regeneratePaymentLink(
       },
     })
     if (!delegate.allotment) return { success: false, error: "Delegate has no allotment." }
-    if (delegate.status === "CONFIRMED" || delegate.payment?.status === "PAID") {
+    if (delegate.status === "CONFIRMED" || (delegate.payment && ["PAID", "OFFLINE", "COMPED"].includes(delegate.payment.status))) {
       return { success: false, error: "Payment already confirmed." }
+    }
+    if (delegate.payment?.proofSubmittedAt) {
+      return { success: false, error: "A receipt is awaiting review. Verify it before sending another payment request." }
     }
 
     let amountInr = delegate.payment?.amountInr
@@ -438,6 +442,11 @@ export async function regeneratePaymentLink(
       })
       if (!fee) return { success: false, error: "No matching fee configured, add one in Config → Fees." }
       amountInr = fee.amountInr
+    }
+
+    if (delegate.payment?.provider === "razorpay" && delegate.payment.razorpayOrderId &&
+        !(await new RazorpayProvider().cancelUnpaidLink(delegate.payment.razorpayOrderId))) {
+      return { success: false, error: "Razorpay could not cancel the previous request. Check its payment status first." }
     }
 
     const provider = await getActiveProvider()
@@ -459,9 +468,10 @@ export async function regeneratePaymentLink(
         ...(orderId ? { razorpayOrderId: orderId } : {}),
       },
       update: {
+        provider: content.paymentProvider,
         status: "SENT",
         paymentLink: link,
-        ...(orderId ? { razorpayOrderId: orderId } : {}),
+        razorpayOrderId: orderId ?? null,
       },
     })
     await prisma.delegate.update({ where: { id: delegateId }, data: { status: "PAYMENT_SENT" } })
@@ -490,6 +500,24 @@ export async function getDelegateForDrawer(delegateId: string): Promise<Serializ
   await requireStaff()
   const d = await prisma.delegate.findUnique({ where: { id: delegateId }, include: delegateInclude })
   return d ? serializeDelegate(d) : null
+}
+
+export async function getDelegatePaymentProof(delegateId: string) {
+  const session = await requireStaff()
+  const payment = await prisma.payment.findUnique({
+    where: { delegateId },
+    select: { id: true, proofKey: true, proofSubmittedAt: true, proofReference: true },
+  })
+  return {
+    canVerify: (session.user as { role?: string } | undefined)?.role === "ADMIN",
+    proof: payment?.proofKey?.startsWith(`payment-proofs/${payment.id}/`) && payment.proofSubmittedAt
+      ? {
+          submittedAt: payment.proofSubmittedAt.toISOString(),
+          reference: payment.proofReference,
+          isImage: /\.(?:png|jpg)$/i.test(payment.proofKey),
+        }
+      : null,
+  }
 }
 
 // Fetched when the drawer opens rather than joined onto every table row.

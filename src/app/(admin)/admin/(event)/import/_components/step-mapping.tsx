@@ -64,39 +64,41 @@ export function StepMapping({
     .filter((f) => f.required)
     .every((f) => headers.includes(mapping[f.key] ?? ""))
 
-  const handleAISuggest = () => {
-    startAiSuggest(async () => {
-      const result = await suggestImportMapping(headers)
-      if (!result.success || !result.mapping) {
-        toast.error(result.error ?? "AI suggestions are unavailable.")
-        return
-      }
-      const next = { ...mapping }
-      let count = 0
-      for (const { key } of IMPORT_FIELDS) {
-        const column = result.mapping[key]
-        if (column && !next[key] && !Object.values(next).includes(column)) {
-          next[key] = column
-          count++
-        }
-      }
-      onMappingChange(next)
-      toast.info(count ? `Review ${count} suggested column matches below.` : "No additional column matches found.")
-    })
+  const withSuggestedColumns = async () => {
+    const result = await suggestImportMapping(headers)
+    if (!result.success || !result.mapping) {
+      toast.info(result.error ?? "AI suggestions are unavailable.")
+      return mapping
+    }
+    const next = { ...mapping }
+    for (const { key } of IMPORT_FIELDS) {
+      const column = result.mapping[key]
+      if (column && !next[key] && !Object.values(next).includes(column)) next[key] = column
+    }
+    return next
   }
 
-  const handleNext = () => {
-    startProceed(async () => {
-      const rows = rawRows.map((row) => applyMapping(row, mapping, defaultInstitution))
-      const result = await prepareImportReview(rows, suggestCommittees)
-      if (!result.cleaned) {
-        toast.error(result.error ?? "Could not prepare the review.")
-        return
-      }
-      if (result.warning) toast.warning(result.warning)
-      onNext(mapping, validatedFromCleaned(result.cleaned, rawRows))
-    })
-  }
+  const handleAISuggest = () => startAiSuggest(async () => {
+    onMappingChange(await withSuggestedColumns())
+  })
+
+  const review = (automatic: boolean) => startProceed(async () => {
+    const next = automatic ? await withSuggestedColumns() : mapping
+    onMappingChange(next)
+    const ready = IMPORT_FIELDS.every(({ key, required }) => !required || headers.includes(next[key] ?? ""))
+    if (!ready) {
+      toast.info("Choose the name and email columns to continue.")
+      return
+    }
+    const rows = rawRows.map((row) => applyMapping(row, next, defaultInstitution))
+    const result = await prepareImportReview(rows, automatic || suggestCommittees)
+    if (!result.cleaned) {
+      toast.error(result.error ?? "Could not prepare the review.")
+      return
+    }
+    if (result.warning) toast.warning(result.warning)
+    onNext(next, validatedFromCleaned(result.cleaned, rawRows))
+  })
 
   // ── Presets ───────────────────────────────────────────────────────────────
   const handleLoadPreset = (id: string) => {
@@ -132,6 +134,15 @@ export function StepMapping({
 
   return (
     <div className="rounded-xl border border-border bg-card p-6 space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-muted/30 p-4">
+        <div>
+          <p className="text-sm font-medium">Prepare the review automatically</p>
+          <p className="text-xs text-muted-foreground">Use AI for missing headings and committee matches, then check the draft rows.</p>
+        </div>
+        <Button size="sm" variant="outline" disabled={proceeding || aiSuggesting || repeated.size > 0} onClick={() => review(true)}>
+          <Sparkles /> Auto-prepare review
+        </Button>
+      </div>
       {/* Presets */}
       {presets.length > 0 && (
         <div className="space-y-2">
@@ -302,7 +313,7 @@ export function StepMapping({
 
       <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
         <Button variant="ghost" onClick={onBack} disabled={proceeding || aiSuggesting}>← Back</Button>
-        <Button onClick={handleNext} disabled={!requiredMapped || repeated.size > 0 || proceeding || aiSuggesting}>
+        <Button onClick={() => review(false)} disabled={!requiredMapped || repeated.size > 0 || proceeding || aiSuggesting}>
           {proceeding ? (
             <>
               <Loader2 className="mr-2 size-4 animate-spin" />

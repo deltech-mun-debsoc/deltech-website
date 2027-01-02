@@ -96,7 +96,7 @@ interface Props {
   fees: Fee[]
   paymentsRequired: boolean
   eventId: string | null
-  // Opened straight from "Add and give a seat" on the delegate list.
+  // Opened straight from "Add and allot" on the delegate list.
   focusDelegateId: string | null
   intra: boolean
 }
@@ -127,7 +127,7 @@ export function AllotmentBoard({ committees, delegates, fees, paymentsRequired, 
     getDelegateForDrawer(id)
       .then((d) => (d ? setDrawer(d) : toast.error("That delegate is gone. Reload the page.")))
       .catch(() => toast.error("Could not reach the server. Try again."))
-  // Arriving from "Add and give a seat": bring that delegate's row into view.
+  // Arriving from "Add and allot": bring that delegate's row into view.
   useEffect(() => {
     if (focusDelegateId) document.getElementById(`waiting-${focusDelegateId}`)?.scrollIntoView({ block: "center" })
   }, [focusDelegateId])
@@ -239,7 +239,7 @@ export function AllotmentBoard({ committees, delegates, fees, paymentsRequired, 
         delegateId: allotment.delegateId,
       })
       if (result.success) {
-        toast.success(`${allotment.delegate.fullName} is back on the waiting list.`)
+        toast.success(`${allotment.delegate.fullName} is back to waiting. The portfolio is available.`)
         setRevokeTarget(null)
         refreshAndNotify()
       } else {
@@ -470,7 +470,7 @@ export function AllotmentBoard({ committees, delegates, fees, paymentsRequired, 
                     className="gap-1 text-xs text-muted-foreground hover:text-destructive"
                     onClick={() => setRevokeTarget({ portfolio: p, committee: c })}
                   >
-                    <Undo2 className="size-3.5" /> Take back
+                    <Undo2 className="size-3.5" /> Unallot seat
                   </Button>
                 </li>
               ))}
@@ -517,13 +517,13 @@ export function AllotmentBoard({ committees, delegates, fees, paymentsRequired, 
       <ConfirmDialog
         open={Boolean(revokeTarget)}
         onOpenChange={(next) => !next && setRevokeTarget(null)}
-        title="Take this seat back?"
+        title="Unallot this seat?"
         description={
           revokeTarget?.portfolio.allotment
-            ? `${revokeTarget.portfolio.allotment.delegate.fullName} goes back to waiting and ${revokeTarget.committee.name} · ${revokeTarget.portfolio.name} opens up again. They are not emailed about it.`
+            ? `${revokeTarget.portfolio.allotment.delegate.fullName} goes back to waiting and ${revokeTarget.committee.name} · ${revokeTarget.portfolio.name} opens up again. Check for an offline payment before releasing the seat.`
             : ""
         }
-        confirmLabel="Take seat back"
+        confirmLabel="Unallot seat"
         destructive
         pending={revoking}
         onConfirm={() => void handleRevoke()}

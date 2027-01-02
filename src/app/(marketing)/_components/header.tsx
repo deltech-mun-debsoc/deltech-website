@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { BookOpen, Menu, X } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
@@ -10,7 +11,6 @@ import { cn } from "@/lib/utils";
 import { DOCS_URL } from "@/lib/app-url";
 import { t } from "@/content/strings";
 import { ThemeToggle } from "./theme-toggle";
-import { BrandMark } from "@/components/brand-logo";
 import type { Content } from "@/content/contentSchema";
 
 export function Header({ sections, registrationOpen }: { sections: Content["publicSections"]; registrationOpen: boolean }) {
@@ -38,7 +38,9 @@ export function Header({ sections, registrationOpen }: { sections: Content["publ
     <header className="sticky top-0 z-50 w-full border-b border-border/70 bg-background/90 backdrop-blur-xl">
       <div className="section-shell flex h-16 items-center justify-between gap-5">
         <Link href="/" className="flex items-center gap-2.5 text-foreground">
-          <BrandMark />
+          <span className="grid size-10 shrink-0 place-items-center rounded-full bg-[#12392d]">
+            <Image src="/brand/deltech-mun-emblem-white.png" alt="" width={27} height={30} className="h-auto w-[27px]" />
+          </span>
           <span className="text-lg font-semibold">{t("brand.name")}</span>
         </Link>
 

@@ -1,10 +1,12 @@
 "use client"
 
-import { formatDate } from "@/lib/datetime"
+import { formatDate, formatDateTime } from "@/lib/datetime"
 import { useState, useEffect, useCallback, useTransition } from "react"
 import Link from "next/link"
 import { X, Edit2, CheckCircle, Gift, Clock, Link2, Mail, ChevronDown, Armchair, AlertCircle, Send } from "lucide-react"
 import { useRouter } from "next/navigation"
+import { ConfirmDialog } from "@/components/ui/confirm-dialog"
+import { revokeAllotment } from "../../allotment/actions"
 import { draftMailForDelegates } from "../../mailer/actions"
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerClose } from "@/components/ui/drawer"
 import { Button, buttonVariants } from "@/components/ui/button"
@@ -22,6 +24,7 @@ import {
   regeneratePaymentLink,
   getDelegateEmailLogs,
   getDelegateContacts,
+  getDelegatePaymentProof,
   logContact,
   type ContactEntry,
 } from "../actions"
@@ -97,7 +100,10 @@ export function DelegateDrawer({ delegate, committees, intra = false, onClose, o
   // The notice being confirmed before it is sent (see the top box).
   const [noticeTarget, setNoticeTarget] = useState<"registration" | "allotment" | "payment" | null>(null)
   const [sendingNotice, setSendingNotice] = useState(false)
+  const [releaseOpen, setReleaseOpen] = useState(false)
   const [cancelOpen, setCancelOpen] = useState(false)
+  const [paymentProof, setPaymentProof] = useState<Awaited<ReturnType<typeof getDelegatePaymentProof>> | null>(null)
+  const [proofError, setProofError] = useState(false)
   const [emailLogs, setEmailLogs] = useState<EmailLogEntry[] | null>(null)
   const [contacts, setContacts] = useState<ContactEntry[] | null>(null)
   const [outcome, setOutcome] = useState<string>("CALLED_NO_ANSWER")
@@ -128,6 +134,40 @@ export function DelegateDrawer({ delegate, committees, intra = false, onClose, o
       .then(setContacts)
       .catch(() => setContacts([]))
   }, [delegateId])
+
+  const paymentId = delegate?.payment?.id ?? null
+  useEffect(() => {
+    setPaymentProof(null)
+    setProofError(false)
+    if (!delegateId || !paymentId) return
+    let active = true
+    let requesting = false
+    const load = async () => {
+      if (requesting) return
+      requesting = true
+      try {
+        const result = await getDelegatePaymentProof(delegateId)
+        if (active) {
+          setPaymentProof(result)
+          setProofError(false)
+        }
+      } catch {
+        if (active) setProofError(true)
+      } finally {
+        requesting = false
+      }
+    }
+    void load()
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") void load()
+    }, 12_000)
+    window.addEventListener("focus", load)
+    return () => {
+      active = false
+      window.clearInterval(timer)
+      window.removeEventListener("focus", load)
+    }
+  }, [delegateId, paymentId])
 
   const saveContact = () => {
     if (!delegateId) return
@@ -192,6 +232,7 @@ export function DelegateDrawer({ delegate, committees, intra = false, onClose, o
   const handleClose = () => {
     setEditing(false)
     setCancelOpen(false)
+    setReleaseOpen(false)
     onClose()
   }
 
@@ -203,13 +244,17 @@ export function DelegateDrawer({ delegate, committees, intra = false, onClose, o
   // What can be sent now, from the delegate's current state. Each builds the
   // current version, so none is called "send again".
   const lastRegistration = emailLogs?.find((l) => l.template === "registration-received")
+  const receipt = paymentProof?.proof
+  const receiptUrl = delegateId && receipt
+    ? `/api/admin/payment-proof/${delegateId}?preview=1&revision=${encodeURIComponent(receipt.submittedAt)}`
+    : null
   const notices = d
     ? ([
         lastRegistration && EMAIL_STATUS[lastRegistration.status]?.tone === "bad" && lastRegistration.status === "FAILED"
           ? { key: "registration", label: "Retry registration notice", about: "That their registration was received." }
           : null,
         d.allotment?.emailSentAt ? { key: "allotment", label: "Send current seat details", about: `Their seat now: ${seat ?? ""}.` } : null,
-        d.payment && ["PENDING", "SENT"].includes(d.payment.status) && d.payment.paymentLink
+        d.payment && paymentProof && !receipt && ["PENDING", "SENT"].includes(d.payment.status) && d.payment.paymentLink
           ? { key: "payment", label: "Send current payment link", about: `The link to pay ₹${d.payment.amountInr.toLocaleString("en-IN")}.` }
           : null,
       ].filter(Boolean) as { key: "registration" | "allotment" | "payment"; label: string; about: string }[])
@@ -298,7 +343,7 @@ export function DelegateDrawer({ delegate, committees, intra = false, onClose, o
                         </p>
                         <div className="mt-4 flex flex-wrap gap-2">
                           <Link href={`/admin/allotment?delegate=${d.id}`} className={buttonVariants({ size: "sm" })}>
-                            <Armchair className="size-4" /> Give a seat
+                            <Armchair className="size-4" /> Allot seat
                           </Link>
                           <Button
                             variant="outline"
@@ -320,19 +365,24 @@ export function DelegateDrawer({ delegate, committees, intra = false, onClose, o
                       <>
                         <p className="font-medium">{seat}</p>
                         <p className="mt-1 text-sm text-muted-foreground">
-                          {d.payment ? `Waiting on ₹${d.payment.amountInr.toLocaleString("en-IN")}` : "No payment request yet."}
+                          {d.payment ? (receipt ? "Receipt awaiting verification" : `Waiting on ₹${d.payment.amountInr.toLocaleString("en-IN")}`) : "No payment request yet."}
                         </p>
                         <div className="mt-4 flex flex-wrap gap-2">
-                          {unpaid && (
-                            <Button size="sm" disabled={isPending} onClick={() => runAction(() => markPaidOffline(d.id), "Marked as paid. They are confirmed.")}>
+                          {unpaid && paymentProof?.canVerify && !receipt && (
+                            <Button size="sm" disabled={isPending} onClick={() => runAction(() => markPaidOffline(d.id, null), "Payment confirmed.")}>
                               <CheckCircle className="size-4" /> Mark as paid
                             </Button>
                           )}
-                          <Button variant="outline" size="sm" disabled={isPending} onClick={() => runAction(() => regeneratePaymentLink(d.id), "New payment link sent.")}>
-                            <Link2 className="size-4" /> New pay link
-                          </Button>
+                          {d.allotment && paymentProof?.canVerify && !receipt && (
+                            <Button variant="outline" size="sm" disabled={isPending} onClick={() => setReleaseOpen(true)}>Unallot seat</Button>
+                          )}
+                          {paymentProof && !receipt && (
+                            <Button variant="outline" size="sm" disabled={isPending} onClick={() => runAction(() => regeneratePaymentLink(d.id), "New payment link sent.")}>
+                              <Link2 className="size-4" /> New pay link
+                            </Button>
+                          )}
                           <Button variant="ghost" size="sm" disabled={isPending} onClick={() => runAction(() => compDelegate(d.id), "Made free. They are confirmed.")}>
-                            <Gift className="size-4" /> Make free
+                            <Gift className="size-4" /> Waive fee
                           </Button>
                         </div>
                       </>
@@ -345,7 +395,7 @@ export function DelegateDrawer({ delegate, committees, intra = false, onClose, o
                         </p>
                         <div className="mt-4 flex flex-wrap gap-2">
                           <Link href={`/admin/allotment?delegate=${d.id}`} className={buttonVariants({ size: "sm" })}>
-                            <Armchair className="size-4" /> Give a seat
+                            <Armchair className="size-4" /> Allot seat
                           </Link>
                         </div>
                       </>
@@ -428,6 +478,35 @@ export function DelegateDrawer({ delegate, committees, intra = false, onClose, o
                     )}
                   </div>
 
+                  {d.payment && (receipt || proofError) && (
+                    <section aria-label="Payment receipt" className="space-y-3 rounded-xl border border-border p-4">
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                          <h3 className="font-semibold">Payment receipt</h3>
+                          {receipt && <p className="text-xs text-muted-foreground">{formatDateTime(receipt.submittedAt)}</p>}
+                          {receipt?.reference && <p className="mt-1 break-all text-xs">Reference {receipt.reference}</p>}
+                        </div>
+                        {receiptUrl && <a className={buttonVariants({ size: "sm", variant: "outline" })} href={receiptUrl} target="_blank" rel="noopener noreferrer">Open receipt ↗</a>}
+                      </div>
+                      {receipt?.isImage && receiptUrl && (
+                        <a href={receiptUrl} target="_blank" rel="noopener noreferrer" className="block rounded-lg border border-border bg-muted/30 p-2">
+                          {/* The protected route issues a fresh, short-lived receipt URL. */}
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={receiptUrl} className="mx-auto max-h-72 max-w-full object-contain" alt="Delegate’s uploaded payment screenshot" />
+                        </a>
+                      )}
+                      {proofError && <p role="status" className="text-sm text-muted-foreground">Could not refresh the receipt. Retrying shortly.</p>}
+                      {receipt && unpaid && paymentProof?.canVerify && (
+                        <div className="flex flex-wrap items-center gap-3">
+                          <p className="basis-full text-xs text-muted-foreground">Match the receipt to ₹{d.payment.amountInr.toLocaleString("en-IN")} in the bank statement.</p>
+                          <Button size="sm" disabled={isPending} onClick={() => runAction(() => markPaidOffline(d.id, receipt.submittedAt), "Payment confirmed.")}>
+                            <CheckCircle className="size-4" /> Confirm payment
+                          </Button>
+                        </div>
+                      )}
+                    </section>
+                  )}
+
                   <div className="text-sm">
                     <Section title="Contact" defaultOpen>
                       <div className="divide-y divide-border/40">
@@ -441,7 +520,7 @@ export function DelegateDrawer({ delegate, committees, intra = false, onClose, o
                       </div>
                     </Section>
 
-                    <Section title="Application" hint={`registered ${formatDate(d.createdAt)}`}>
+                    <Section title="Application" defaultOpen={intra} hint={`registered ${formatDate(d.createdAt)}`}>
                       <div className="divide-y divide-border/40">
                         {choices.length === 0 ? (
                           <Row label="Choices">None given</Row>
@@ -633,6 +712,29 @@ export function DelegateDrawer({ delegate, committees, intra = false, onClose, o
         </DrawerContent>
       </Drawer>
 
+      <ConfirmDialog
+        open={releaseOpen && !!d?.allotment}
+        onOpenChange={setReleaseOpen}
+        title="Unallot this seat?"
+        description={`${seat ?? "The portfolio"} will open again. The delegate returns to waiting, and the current payment request closes. Check for an offline payment before confirming.`}
+        confirmLabel="Unallot seat"
+        pending={isPending}
+        destructive
+        onConfirm={() => {
+          if (!d?.allotment) return
+          const allotment = d.allotment
+          startTransition(async () => {
+            const result = await revokeAllotment({ allotmentId: allotment.id, portfolioId: allotment.portfolioId, delegateId: d.id })
+            if (!result.success) {
+              toast.error(result.error ?? "Could not release the seat.")
+              return
+            }
+            toast.success("Seat released and available to allot.")
+            handleClose()
+            router.refresh()
+          })
+        }}
+      />
     </>
   )
 }

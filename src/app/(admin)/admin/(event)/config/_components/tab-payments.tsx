@@ -27,12 +27,12 @@ interface Props {
 
 const PROVIDERS = {
   upi_qr: {
-    label: "UPI QR",
-    detail: "The app generates a QR on each delegate’s payment page using your UPI ID and their fee. Staff verify payments.",
+    label: "Legacy UPI",
+    detail: "Previously paid delegates can upload receipts. Choose Razorpay to offer a fixed-amount checkout QR.",
   },
   razorpay: {
     label: "Razorpay",
-    detail: "Per-delegate Razorpay link. Webhooks confirm automatically.",
+    detail: "Fixed-amount checkout with a per-delegate QR. Razorpay confirms the payment automatically.",
   },
   static_link: {
     label: "Fixed link",
@@ -116,7 +116,7 @@ export function TabPayments(props: Props) {
         <section className="space-y-3 border-t border-border pt-6">
           <h3 className="text-sm font-semibold">UPI</h3>
           <div className="grid max-w-3xl gap-5 sm:grid-cols-2">
-            <Field label="UPI ID" hint="Use the UPI ID from your payment app. The platform generates the QR image for you.">
+            <Field label="UPI ID" hint="Saved UPI ID for legacy payments.">
               <Input value={upiVpa} onChange={(event) => setUpiVpa(event.target.value)} placeholder="name@bank" />
             </Field>
             <Field label="Payee name" hint="Shown in the delegate's UPI app.">

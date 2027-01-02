@@ -23,7 +23,7 @@ interface CallRow {
   doNotCall: boolean
   ready: boolean
   resume: boolean
-  lastCall: { caller: string; startedAt: string; outcome: string | null } | null
+  lastCall: { caller: string; startedAt: string; outcome: string | null; note: string | null } | null
 }
 
 const selectClass = "h-9 rounded-md border border-input bg-background px-2 text-sm"
@@ -100,7 +100,7 @@ export function CallList({ rows, search, view }: { rows: CallRow[]; search: stri
           <thead className="bg-muted/50 text-xs text-muted-foreground">
             <tr>
               <th className="p-3">Contact</th><th className="p-3">Phone</th><th className="p-3">Source</th>
-              <th className="p-3">Last call</th><th className="p-3">Next call</th><th className="p-3">Actions</th>
+              <th className="p-3">Last call</th><th className="p-3">Latest note</th><th className="p-3">Next call</th><th className="p-3">Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
@@ -115,8 +115,11 @@ export function CallList({ rows, search, view }: { rows: CallRow[]; search: stri
                     <p className="text-xs text-muted-foreground">{formatDateTime(row.lastCall.startedAt)} · {row.lastCall.caller}</p></>
                   ) : "Never called"}
                 </td>
+                <td className="min-w-40 max-w-72 whitespace-normal p-3 text-xs text-muted-foreground">{row.lastCall?.note || "—"}</td>
                 <td className="p-3">
-                  {row.doNotCall ? "Do not call" : row.ready ? "Ready" : row.nextCallAt ? formatDateTime(row.nextCallAt) : ""}
+                  {row.doNotCall ? <span className="rounded-full bg-red-500/10 px-2 py-1 text-red-700 dark:text-red-300">Do not call</span>
+                    : row.ready ? <span className="rounded-full bg-emerald-500/10 px-2 py-1 text-emerald-800 dark:text-emerald-300">Ready</span>
+                    : row.nextCallAt && <span className="rounded-full bg-amber-500/10 px-2 py-1 text-amber-800 dark:text-amber-300">{formatDateTime(row.nextCallAt)}</span>}
                 </td>
                 <td className="p-3">
                   <div className="flex gap-2">
@@ -128,7 +131,7 @@ export function CallList({ rows, search, view }: { rows: CallRow[]; search: stri
                 </td>
               </tr>
             ))}
-            {!rows.length && <tr><td colSpan={6} className="p-5 text-muted-foreground">No contacts match. Import a CSV or Excel sheet to add contacts.</td></tr>}
+            {!rows.length && <tr><td colSpan={7} className="p-5 text-muted-foreground">No contacts match. Import a CSV or Excel sheet to add contacts.</td></tr>}
           </tbody>
         </table>
       </div>

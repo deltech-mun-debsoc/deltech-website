@@ -5,6 +5,7 @@ interface RazorpayPaymentLinkResponse {
   id: string
   short_url: string
   status: string
+  amount_paid: number
 }
 
 export class RazorpayProvider implements PaymentProvider {
@@ -12,6 +13,27 @@ export class RazorpayProvider implements PaymentProvider {
     const keyId = process.env.RAZORPAY_KEY_ID ?? ""
     const keySecret = process.env.RAZORPAY_KEY_SECRET ?? ""
     return `Basic ${Buffer.from(`${keyId}:${keySecret}`).toString("base64")}`
+  }
+
+  async cancelUnpaidLink(linkId: string): Promise<boolean> {
+    if (!/^plink_[A-Za-z0-9]+$/.test(linkId)) return false
+    const url = `https://api.razorpay.com/v1/payment_links/${linkId}`
+    const request = (suffix = "", method = "GET") => fetch(url + suffix, {
+      method,
+      headers: { "Content-Type": "application/json", Authorization: this.auth() },
+      cache: "no-store",
+      signal: AbortSignal.timeout(10_000),
+    })
+    const read = await request()
+    if (!read.ok) return false
+    const existing = (await read.json()) as RazorpayPaymentLinkResponse
+    if (existing.amount_paid !== 0) return false
+    if (["cancelled", "expired"].includes(existing.status)) return true
+    if (existing.status !== "created") return false
+    const cancelled = await request("/cancel", "POST")
+    if (!cancelled.ok) return false
+    const result = (await cancelled.json()) as RazorpayPaymentLinkResponse
+    return result.status === "cancelled" && result.amount_paid === 0
   }
 
   async createPaymentLink({
@@ -35,6 +57,7 @@ export class RazorpayProvider implements PaymentProvider {
       body: JSON.stringify({
         amount: amountInr * 100, // paise
         currency: "INR",
+        accept_partial: false,
         description: "DelTech MUN Registration Fee",
         customer: { email },
         notify: { email: process.env.APP_ENV !== "staging" },
