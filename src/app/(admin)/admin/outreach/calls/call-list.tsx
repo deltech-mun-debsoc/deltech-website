@@ -115,7 +115,7 @@ export function CallList({ rows, search, view }: { rows: CallRow[]; search: stri
                     <p className="text-xs text-muted-foreground">{formatDateTime(row.lastCall.startedAt)} · {row.lastCall.caller}</p></>
                   ) : "Never called"}
                 </td>
-                <td className="min-w-40 max-w-72 whitespace-normal p-3 text-xs text-muted-foreground">{row.lastCall?.note || "—"}</td>
+                <td className="min-w-40 max-w-72 whitespace-normal p-3 text-xs text-muted-foreground">{row.lastCall?.note || "·"}</td>
                 <td className="p-3">
                   {row.doNotCall ? <span className="rounded-full bg-red-500/10 px-2 py-1 text-red-700 dark:text-red-300">Do not call</span>
                     : row.ready ? <span className="rounded-full bg-emerald-500/10 px-2 py-1 text-emerald-800 dark:text-emerald-300">Ready</span>
