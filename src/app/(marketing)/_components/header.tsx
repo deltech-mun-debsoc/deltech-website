@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { BookOpen, Menu, X } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
@@ -36,17 +37,12 @@ export function Header({ sections, registrationOpen }: { sections: Content["publ
   return (
     <>
     <header className="sticky top-0 z-50 w-full border-b border-border/70 bg-background/90 backdrop-blur-xl">
-      <div className="section-shell flex h-20 items-center justify-between gap-5">
-        <Link href="/" className="group flex items-center gap-3 text-foreground">
-          <span className="display flex size-10 items-center justify-center rounded-full border border-foreground/25 text-xl transition-transform duration-300 group-hover:-rotate-6">
-            D
+      <div className="section-shell flex h-16 items-center justify-between gap-5">
+        <Link href="/" className="flex items-center gap-2.5 text-foreground">
+          <span className="grid size-10 shrink-0 place-items-center rounded-full bg-[#12392d]">
+            <Image src="/brand/deltech-mun-emblem-white.png" alt="" width={27} height={30} className="h-auto w-[27px]" />
           </span>
-          <span>
-            <span className="display block text-xl leading-none">{t("brand.name")}</span>
-            <span className="mt-1 hidden text-[0.6875rem] font-semibold uppercase tracking-[0.15em] text-muted-foreground sm:block">
-              Delhi Technological University
-            </span>
-          </span>
+          <span className="text-lg font-semibold">{t("brand.name")}</span>
         </Link>
 
         <nav aria-label={t("nav.home")} className="hidden items-center gap-7 lg:flex">

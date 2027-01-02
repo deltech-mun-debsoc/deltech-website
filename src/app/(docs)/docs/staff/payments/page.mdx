@@ -7,22 +7,19 @@ Most of this page is admin-only. Maintainers can see payment state everywhere bu
 cannot change it.
 
 
-## Set up a UPI QR
+## Set up a fixed-amount checkout
 
-1. In Setup → Event control, switch on **Payment after allotment** and save.
-2. In **Fees & payments**, set the amount for each committee type and delegate category you use.
-3. Under **Payment method**, select **UPI QR**. Enter the recipient's UPI ID and payee name,
-   then save. Add an **External payment proof form** URL to offer a Google Form alongside the website upload.
+1. Configure Razorpay credentials and the payment webhook for this environment.
+2. In Setup → Event control, enable **Payment after allotment**. In **Fees & payments**,
+   set the amounts and select **Razorpay**.
+3. When an allotment is emailed, the delegate receives a link to their allotment and
+   checkout. The page shows a QR that opens the same fixed-amount checkout.
 
-The delegate's allotted fee and your UPI details go into the QR on their payment page.
-Delegates open that page from the allotment email. They see their allotted
-committee, portfolio and fee and can submit a JPG, PNG or PDF receipt with an
-optional transaction reference.
-
-Open [Delegates → Payment proofs](/admin/registrations/payment-proofs) to download
-receipts and match the amount and reference against the bank statement. An admin
-then confirms the payment. Google Form responses are reviewed in Google Forms,
-with payments recorded from the delegate’s page in the admin console.
+For manual payment arrangements you can use a fixed external link or add a Google Form
+under **External payment proof form**. Delegates can upload a receipt on the site and
+explicitly update it while it awaits verification. Open the delegate details to review
+the screenshot and reconcile the amount. [Payment proofs](/admin/registrations/payment-proofs)
+also lists outstanding receipts.
 
 ## How a payment is created
 

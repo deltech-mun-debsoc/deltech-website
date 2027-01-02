@@ -11,6 +11,7 @@ export interface FilterParams {
   isDtu?: string
   needsAccommodation?: string
   followUp?: string
+  paymentProof?: string
   // "open": a question from the registration form nobody has answered yet.
   query?: string
 }
@@ -37,6 +38,8 @@ export function buildDelegateWhere(params: FilterParams, now: Date = new Date())
       OR: [
         { pref1CommitteeId: params.committeeId },
         { pref2CommitteeId: params.committeeId },
+        { pref3CommitteeId: params.committeeId },
+        { allotment: { committeeId: params.committeeId } },
       ],
     })
   }
@@ -49,6 +52,13 @@ export function buildDelegateWhere(params: FilterParams, now: Date = new Date())
     andConditions.push({ nextFollowUpAt: { lte: now } })
   } else if (params.followUp === "never") {
     andConditions.push({ lastContactedAt: null, status: { in: ["ALLOTTED", "PAYMENT_SENT"] } })
+  }
+
+  if (params.paymentProof === "received" || params.paymentProof === "missing") {
+    andConditions.push({ payment: { is: {
+      status: { in: ["PENDING", "SENT", "FAILED"] },
+      proofSubmittedAt: params.paymentProof === "received" ? { not: null } : null,
+    } } })
   }
 
   if (params.query === "open") {

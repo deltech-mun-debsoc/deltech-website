@@ -1,3 +1,5 @@
+import type { Prisma } from "@/generated/prisma/client"
+
 export const CALL_OUTCOMES = {
   reached: "Spoke to them",
   no_answer: "No answer",
@@ -24,4 +26,21 @@ export function normalizeOutreachPhone(input: string): string | null {
   if (digits.length === 11 && digits.startsWith("0")) digits = digits.slice(1)
   if (digits.length === 10 && !input.trimStart().startsWith("+")) digits = "91" + digits
   return /^[1-9]\d{9,14}$/.test(digits) ? `+${digits}` : null
+}
+
+export function outreachContactWhere(search: string, view: string, now = new Date()): Prisma.OutreachContactWhereInput {
+  const phone = search.replace(/\D/g, "")
+  return {
+    AND: [
+      search ? { OR: [
+        { name: { contains: search, mode: "insensitive" } },
+        { institution: { contains: search, mode: "insensitive" } },
+        { source: { contains: search, mode: "insensitive" } },
+        ...(phone ? [{ phone: { contains: phone } }] : []),
+      ] } : {},
+      view === "ready" ? { doNotCall: false, OR: [{ nextCallAt: null }, { nextCallAt: { lte: now } }] } : {},
+      view === "waiting" ? { doNotCall: false, nextCallAt: { gt: now } } : {},
+      view === "blocked" ? { doNotCall: true } : {},
+    ],
+  }
 }

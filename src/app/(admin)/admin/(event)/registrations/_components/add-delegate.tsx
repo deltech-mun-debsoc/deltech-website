@@ -141,7 +141,7 @@ export function AddDelegate({ committees, intra }: Props) {
                 Add, seat later
               </Button>
               <Button type="submit" name="then" value="seat" disabled={pending}>
-                {pending ? "Adding…" : "Add and give a seat"}
+                {pending ? "Adding…" : "Add and allot"}
               </Button>
             </DialogFooter>
           </form>

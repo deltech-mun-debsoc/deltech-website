@@ -32,6 +32,7 @@ interface Filters {
   isDtu: string
   needsAccommodation: string
   followUp: string
+  paymentProof: string
   query: string
   page: number
   perPage: number
@@ -57,11 +58,12 @@ const SOURCE_LABEL: Record<string, string> = {
 }
 
 const FOLLOW_UP_ITEMS = [{ value: "", label: "Any follow-up" }, { value: "due", label: "Follow-up due" }, { value: "never", label: "Unpaid, never called" }]
+const PROOF_ITEMS = [{ value: "", label: "Any receipt" }, { value: "received", label: "Receipt awaiting review" }, { value: "missing", label: "Unpaid, no receipt" }]
 const QUERY_ITEMS = [{ value: "", label: "Any question" }, { value: "open", label: "Unanswered question" }]
 const DTU_ITEMS = [{ value: "", label: "DTU or not" }, { value: "true", label: "DTU only" }, { value: "false", label: "Not DTU" }]
 const ACCOMMODATION_ITEMS = [{ value: "", label: "Any accommodation" }, { value: "true", label: "Needs accommodation" }, { value: "false", label: "No accommodation" }]
 
-const FILTER_KEYS = ["q", "committeeId", "status", "source", "isDtu", "needsAccommodation", "followUp", "query"] as const
+const FILTER_KEYS = ["q", "committeeId", "status", "source", "isDtu", "needsAccommodation", "followUp", "paymentProof", "query"] as const
 
 function buildUrl(filters: Filters) {
   const p = new URLSearchParams()
@@ -112,7 +114,7 @@ export function RegistrationsClient({ delegates, committees, total, filters, int
   const [picked, setPicked] = useState<Set<string>>(new Set())
   // The filters people reach for rarely sit behind one button, open by default only
   // when one of them is already in use.
-  const rareKeys = (intra ? ["followUp", "query"] : ["source", "isDtu", "needsAccommodation", "followUp", "query"]) as (keyof Filters)[]
+  const rareKeys = (intra ? ["followUp", "paymentProof", "query"] : ["source", "isDtu", "needsAccommodation", "followUp", "paymentProof", "query"]) as (keyof Filters)[]
   const rareActive = rareKeys.filter((k) => filters[k]).length
   const anyActive = FILTER_KEYS.some((k) => filters[k])
   const [moreOpen, setMoreOpen] = useState(rareActive > 0)
@@ -305,6 +307,12 @@ export function RegistrationsClient({ delegates, committees, total, filters, int
                 <SelectItem value="never">Unpaid, never called</SelectItem>
               </SelectContent>
             </Select>
+            {(!intra || filters.paymentProof) && (
+              <Select items={PROOF_ITEMS} value={filters.paymentProof || undefined} onValueChange={(v) => navigate({ paymentProof: v || "" })}>
+                <SelectTrigger size="sm" className="w-48"><SelectValue placeholder="Any receipt" /></SelectTrigger>
+                <SelectContent>{PROOF_ITEMS.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}</SelectContent>
+              </Select>
+            )}
             <Select items={QUERY_ITEMS} value={filters.query || undefined} onValueChange={(v) => navigate({ query: v || "" })}>
               <SelectTrigger size="sm" className="w-48">
                 <SelectValue placeholder="Any question" />

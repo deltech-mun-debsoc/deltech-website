@@ -20,7 +20,7 @@ const read = (p: string) => readFileSync(p, "utf8")
 
   assert.match(
     src,
-    /updateMany\(\{\s*where: \{ id: payment\.id, status: \{ notIn: \["PAID", "OFFLINE", "COMPED"\] \} \}/,
+    /updateMany\(\{\s*where: \{ id: payment\.id, razorpayOrderId: payment\.razorpayOrderId, status: \{ notIn: \["PAID", "OFFLINE", "COMPED"\] \} \}/,
     "the confirm path must use a conditional updateMany, not a bare update",
   )
   assert.match(src, /if \(count === 0\) return false/, "a lost race must return early")

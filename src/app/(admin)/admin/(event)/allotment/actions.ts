@@ -1,9 +1,11 @@
 "use server"
 
+import { revalidatePath } from "next/cache"
 import { randomUUID } from "node:crypto"
 import { prisma } from "@/lib/prisma"
 import { requireStaff, requireAdmin } from "@/lib/authz"
 import { audit } from "@/lib/audit"
+import { RazorpayProvider } from "@/lib/payments/razorpay"
 import { getActiveProvider } from "@/lib/payments"
 import { sendAllotmentEmail } from "@/lib/resend"
 import { syncSheetCell, syncSheetForDelegate } from "@/lib/sheet-sync"
@@ -351,67 +353,85 @@ export async function resendAllotmentEmails(): Promise<{ sent: number; failed: {
   return { sent, failed }
 }
 
-// ── revokeAllotment ────────────────────────────────────────────────────────────
-// Undoes an allotment: frees the portfolio, resets delegate to REGISTERED,
-// and cancels any PENDING payment (does not touch PAID / SENT payments).
+// Release an unpaid reservation without deleting the delegate's application.
 export async function revokeAllotment(input: {
   allotmentId: string
   portfolioId: string
   delegateId: string
 }): Promise<{ success: boolean; error?: string }> {
   const session = await requireAdmin()
-
-  const cell = await prisma.portfolio.findUnique({
-    where: { id: input.portfolioId },
-    select: { name: true, committee: { select: { name: true } } },
+  const scope = await currentEventScope()
+  const current = await prisma.allotment.findFirst({
+    where: { id: input.allotmentId, portfolioId: input.portfolioId, delegateId: input.delegateId, delegate: scope },
+    select: {
+      emailSentAt: true,
+      portfolio: { select: { name: true, committee: { select: { name: true } } } },
+      delegate: { select: { status: true, payment: { select: { id: true, status: true, provider: true, proofSubmittedAt: true, razorpayOrderId: true, paymentLink: true } } } },
+    },
   })
+  if (!current) return { success: false, error: "This allotment has changed. Refresh and try again." }
+
+  if (!["REGISTERED", "ALLOTTED", "PAYMENT_SENT", "CONFIRMED"].includes(current.delegate.status)) {
+    return { success: false, error: "This delegate’s application is no longer eligible for release." }
+  }
+
+  const payment = current.delegate.payment
+  if (payment && ["PAID", "OFFLINE", "COMPED"].includes(payment.status)) {
+    return { success: false, error: "This fee has been settled. Resolve the payment before releasing the seat." }
+  }
+  if (payment?.proofSubmittedAt) return { success: false, error: "This delegate submitted a receipt. Review it before releasing the seat." }
+  if (current.emailSentAt && current.delegate.status === "REGISTERED") {
+    return { success: false, error: "The allotment email may still be sending. Refresh and try again." }
+  }
 
   try {
-    await prisma.$transaction(async (tx) => {
-      const payment = await tx.payment.findUnique({
-        where: { delegateId: input.delegateId },
-        select: { status: true },
-      })
-      // A draft's link was never delivered: the delegate only sees it once the
-      // email has gone (emailAllotments sets emailSentAt last), so it can go.
-      const allotment = await tx.allotment.findUnique({ where: { id: input.allotmentId }, select: { emailSentAt: true } })
-      const draft = !allotment?.emailSentAt
-      if (payment?.status === "SENT" && !draft) throw new Error("LIVE_PAYMENT_LINK")
-      if (payment && ["PAID", "OFFLINE", "COMPED"].includes(payment.status)) {
-        throw new Error("PAYMENT_FINAL")
+    if (payment?.provider === "razorpay" && (payment.razorpayOrderId || payment.paymentLink)) {
+      if (!payment.razorpayOrderId || !(await new RazorpayProvider().cancelUnpaidLink(payment.razorpayOrderId))) {
+        return { success: false, error: "Could not confirm cancellation of the Razorpay link. Check its payment status before releasing the seat." }
       }
-      await tx.allotment.delete({ where: { id: input.allotmentId } })
+    }
 
+    await prisma.$transaction(async (tx) => {
+      if (payment) {
+        const cancelled = await tx.payment.deleteMany({
+          where: {
+            id: payment.id, delegateId: input.delegateId, razorpayOrderId: payment.razorpayOrderId,
+            status: { in: ["PENDING", "SENT", "FAILED"] }, proofSubmittedAt: null,
+          },
+        })
+        if (!cancelled.count) throw new Error("ALLOTMENT_CHANGED")
+      }
+      const released = await tx.allotment.deleteMany({
+        where: { id: input.allotmentId, portfolioId: input.portfolioId, delegateId: input.delegateId, emailSentAt: current.emailSentAt },
+      })
+      if (!released.count) throw new Error("ALLOTMENT_CHANGED")
+      const updated = await tx.delegate.updateMany({
+        where: { id: input.delegateId, ...scope, status: current.delegate.status, payment: null },
+        data: {
+          status: current.delegate.status === "CONFIRMED" && !payment ? "CONFIRMED" : "REGISTERED",
+          // Status and payment share a bearer URL. A new allotment must never
+          // reactivate the payment request in the previous email.
+          ...(current.emailSentAt && payment ? { publicToken: randomUUID() } : {}),
+        },
+      })
+      if (!updated.count) throw new Error("ALLOTMENT_CHANGED")
       await tx.portfolio.update({
         where: { id: input.portfolioId },
-        data: { status: "AVAILABLE" },
-      })
-
-      await tx.delegate.update({
-        where: { id: input.delegateId },
-        data: { status: "REGISTERED" },
-      })
-
-      await tx.payment.deleteMany({
-        where: { delegateId: input.delegateId, status: { in: draft ? ["PENDING", "FAILED", "SENT"] : ["PENDING", "FAILED"] } },
+        data: { status: "AVAILABLE", holdToken: null, holdExpiresAt: null },
       })
     })
 
     await audit(session.user?.email ?? "unknown", "allotment.revoke", "Delegate", input.delegateId, {
       portfolioId: input.portfolioId,
     })
-    if (cell) {
-      await syncSheetCell({ committee: cell.committee.name, portfolio: cell.name, state: "available" })
-    }
-
+    await syncSheetCell({ committee: current.portfolio.committee.name, portfolio: current.portfolio.name, state: "available" })
+    for (const path of ["/admin/allotment", "/admin/registrations", "/availability"]) revalidatePath(path)
     return { success: true }
   } catch (error) {
-    if (error instanceof Error && error.message === "LIVE_PAYMENT_LINK") {
-      return { success: false, error: "This allotment has a live payment link. Disable that link before revoking it." }
+    if (error instanceof Error && error.message === "ALLOTMENT_CHANGED") {
+      return { success: false, error: "The payment or allotment changed. Refresh and review it before releasing the seat." }
     }
-    if (error instanceof Error && error.message === "PAYMENT_FINAL") {
-      return { success: false, error: "A confirmed payment cannot be undone by revoking the allotment." }
-    }
-    return { success: false, error: "Revoke failed. Please try again." }
+    console.error("[allotment] Could not release seat", error)
+    return { success: false, error: "Could not release the seat. Try again." }
   }
 }

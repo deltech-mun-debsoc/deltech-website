@@ -292,6 +292,7 @@ export async function sendAllotmentEmail(
     where: { id: delegateId },
     select: {
       fullName: true,
+      status: true,
       email: true,
       publicToken: true,
       needsAccommodation: true,
@@ -301,7 +302,7 @@ export async function sendAllotmentEmail(
           portfolio: { include: { committee: true } },
         },
       },
-      payment: { select: { amountInr: true, paymentLink: true } },
+      payment: { select: { amountInr: true, paymentLink: true, status: true, proofSubmittedAt: true } },
     },
   })
 
@@ -326,7 +327,9 @@ export async function sendAllotmentEmail(
     .replace("{portfolio}", portfolio.name)
 
   const paymentsEnabled = deriveEventState(content).paymentsRequired
-  const payLink = publicPaymentLink(delegate.publicToken)
+  const canPay = delegate.status !== "CONFIRMED" && delegate.payment &&
+    !["PAID", "OFFLINE", "COMPED"].includes(delegate.payment.status) && !delegate.payment.proofSubmittedAt
+  const payLink = canPay ? publicPaymentLink(delegate.publicToken) : undefined
 
   await sendToSeatHolders(seatHolders(delegate), onlyTo, (r) =>
     loggedSend({
@@ -349,7 +352,7 @@ export async function sendAllotmentEmail(
         conferenceDates: content.conferenceDates,
         venue: content.venue,
         paymentDeadline: content.paymentDeadline,
-        paymentProofUrl: content.paymentProofUrl,
+        paymentProofUrl: canPay ? content.paymentProofUrl : "",
         refundPolicy: content.refundPolicy,
         contactEmail: content.secretariatEmail,
         contacts: content.queryContacts,
@@ -431,11 +434,11 @@ export async function sendPaymentReminder(delegateId: string, onlyTo?: string): 
       allotment: {
         include: { portfolio: { include: { committee: true } } },
       },
-      payment: { select: { amountInr: true, paymentLink: true } },
+      payment: { select: { amountInr: true, paymentLink: true, proofSubmittedAt: true } },
     },
   })
 
-  if (!delegate.allotment || !delegate.payment) return
+  if (!delegate.allotment || !delegate.payment || delegate.payment.proofSubmittedAt) return
 
   const committee = delegate.allotment.portfolio.committee
   const portfolio = delegate.allotment.portfolio
@@ -633,6 +636,15 @@ export async function resendByLogId(logId: string): Promise<void> {
   const fn = RESENDABLE_TEMPLATES[log.template]
   if (!fn) throw new Error(`Template "${log.template}" cannot be resent via logId`)
   if (!log.delegateId) throw new Error(`Log ${logId} has no delegateId`)
+  if (log.template === "payment-reminder") {
+    const payment = await prisma.payment.findUnique({
+      where: { delegateId: log.delegateId },
+      select: { status: true, proofSubmittedAt: true },
+    })
+    if (!payment || payment.proofSubmittedAt || !["PENDING", "SENT", "FAILED"].includes(payment.status)) {
+      throw new Error("This delegate no longer needs a payment reminder.")
+    }
+  }
   await fn(log.delegateId, log.toEmail)
 }
 

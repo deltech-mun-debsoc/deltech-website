@@ -1,41 +1,45 @@
 import Link from "next/link"
-import { Asterisk, ArrowRight } from "lucide-react"
+import { ArrowUpRight, CalendarDays, MapPin } from "lucide-react"
+import { t } from "@/content/strings"
 import type { Content } from "@/content/contentSchema"
 import { buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
+import photo from "@/photos/address.webp"
+import { ConferenceHero } from "./conference-hero"
 
-export function ActiveEvent({ content }: { content: Content }) {
-  if (!content.publicSections.activeEvent || !content.activeEventName) return null
-  const kind = content.eventMode === "INTRA_MUN"
-    ? "Free campus simulation"
-    : "Flagship conference"
-  const eventBrief = content.landingHero.subtitle || (
-    content.eventMode === "INTRA_MUN"
-      ? "A practice committee for DTU students to learn procedure, test ideas, and take the floor without a registration fee."
-      : "DelTech MUN brings delegates together to research a position, negotiate under pressure, and turn disagreement into workable resolutions."
+export function ActiveEvent({ content, acceptsRegistrations }: { content: Content; acceptsRegistrations: boolean }) {
+  const sections = content.publicSections
+  const kind = content.activeEventLabel || (content.eventMode === "INTRA_MUN" ? t("marketing.eventKindIntra") : t("marketing.eventKindFlagship"))
+  const next = acceptsRegistrations
+    ? { href: "/register", label: content.landingHero.ctaLabel || t("nav.register") }
+    : sections.matrix
+      ? { href: "/availability", label: t("marketing.seeCommittees") }
+      : sections.dispatch
+        ? { href: "/blog", label: t("marketing.readDispatch") }
+        : null
+
+  return (
+    <ConferenceHero
+      title={content.activeEventName || t("brand.name")}
+      eyebrow={kind}
+      description={content.landingHero.subtitle}
+      photo={photo}
+      photoAlt={t("marketing.gallery.altAddress")}
+      actions={next && <Link href={next.href} className={cn(buttonVariants({ size: "lg" }), "rounded-full bg-[#f5cc5d] px-5 font-semibold text-[#12392d] hover:bg-[#ffe088]")}>
+        {next.label}<ArrowUpRight />
+      </Link>}
+      details={
+        <dl className="flex flex-wrap items-center gap-x-8 gap-y-3 text-sm font-medium">
+          <div className="flex items-center gap-2"><CalendarDays className="size-4" aria-hidden /><dt className="sr-only">{t("marketing.eventDateLabel")}</dt><dd>{content.conferenceDates || t("marketing.datesPending")}</dd></div>
+          <div className="flex items-center gap-2"><MapPin className="size-4" aria-hidden /><dt className="sr-only">{t("marketing.eventVenueLabel")}</dt><dd>{content.venue || t("marketing.venuePending")}</dd></div>
+          {sections.registration && <div className="flex items-center gap-2 lg:ml-auto">
+            <dt className="sr-only">Registration</dt><dd className="flex items-center gap-2">
+              <span className={cn("size-2 rounded-full", acceptsRegistrations ? "bg-emerald-700" : "bg-stone-600")} aria-hidden />
+              {acceptsRegistrations ? t("marketing.registrationOpenStatus") : t("marketing.registrationClosedStatus")}
+            </dd>
+          </div>}
+        </dl>
+      }
+    />
   )
-  return <section className="relative overflow-hidden bg-ink text-paper">
-    <Asterisk className="absolute -right-16 -top-20 size-[30rem] text-paper/[0.035]" strokeWidth={0.6} aria-hidden />
-    <div className="section-shell relative grid gap-12 py-24 lg:grid-cols-[1fr_0.62fr] lg:items-end sm:py-32">
-      <div><p className="font-mono text-sm font-bold uppercase tracking-[0.18em] text-gold-300">{content.activeEventLabel || kind}</p><h1 className="mt-7 max-w-[10ch] font-heading text-6xl leading-[0.88] sm:text-8xl">{content.activeEventName}</h1><p className="mt-7 max-w-xl text-xl leading-relaxed text-paper/70">{eventBrief}</p></div>
-      <div className="border-t border-paper/25 pt-7">
-        <dl className="grid grid-cols-2 gap-px bg-paper/20"><div className="bg-ink p-5"><dt className="font-mono text-xs uppercase tracking-wider text-paper/50">Date</dt><dd className="mt-3 text-lg font-semibold">{content.conferenceDates || "To be announced"}</dd></div><div className="bg-ink p-5"><dt className="font-mono text-xs uppercase tracking-wider text-paper/50">Venue</dt><dd className="mt-3 text-lg font-semibold">{content.venue || "DTU campus"}</dd></div></dl>
-        {/* gold-400 was never a defined shade (the app's own scale is 300/500/700
-            only), so the utility below used to generate no rule at all: this
-            button had no background until hover, where gold-300 does exist. */}
-        <div className="mt-7 flex flex-wrap gap-3">
-          {content.publicSections.registration && <Link href={content.registrationOpen ? "/register" : "/register/closed"} className={cn(buttonVariants({ size: "lg" }), "bg-gold-500 text-stone-950 hover:bg-gold-300")}>{content.registrationOpen ? content.landingHero.ctaLabel : "See registration status"}<ArrowRight /></Link>}
-          {/* Deliberately NOT buttonVariants({variant:"outline"}). That variant carries
-              hover:bg-muted and dark:hover:bg-input/50, which are theme-REACTIVE, while
-              this button sits on bg-ink, which is theme-INDEPENDENT. dark:hover: is a
-              two-variant stack and therefore sorts after a plain hover:, so it won and
-              the hover became near-black text on near-black background, measured at
-              1.20. Overriding it means betting on Tailwind's ordering within one
-              variant bucket; composing the geometry explicitly means there is nothing
-              to lose to. Base + size:lg contribute no colours, so nothing is lost. */}
-          {content.publicSections.matrix && <Link href="/availability" className="inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-lg border border-paper/30 bg-transparent px-6 text-base font-semibold whitespace-nowrap text-paper outline-none transition-colors select-none hover:bg-paper hover:text-ink focus-visible:ring-3 focus-visible:ring-ring/50">View matrix</Link>}
-        </div>
-      </div>
-    </div>
-  </section>
 }

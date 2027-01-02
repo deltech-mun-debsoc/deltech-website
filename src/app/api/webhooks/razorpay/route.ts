@@ -84,18 +84,36 @@ export async function POST(req: NextRequest) {
 
   const payment = await prisma.payment.findUnique({
     where: { delegateId },
-    select: { id: true, status: true },
+    select: { id: true, status: true, provider: true, amountInr: true, razorpayOrderId: true },
   })
   if (!payment) {
     console.warn(`[razorpay webhook] no payment found for delegateId=${delegateId}`)
     return NextResponse.json({ received: true })
   }
 
+  if (payment.provider !== "razorpay") return NextResponse.json({ received: true })
+  const evidence = payload as {
+    payment_link?: { entity?: { id?: string; amount_paid?: number; currency?: string } }
+    order?: { entity?: { id?: string; amount_paid?: number; currency?: string } }
+    payment?: { entity?: { order_id?: string; amount?: number; currency?: string } }
+  }
+  const link = evidence.payment_link?.entity
+  const order = evidence.order?.entity
+  const captured = evidence.payment?.entity
+  const isLink = payment.razorpayOrderId?.startsWith("plink_")
+  const orderId = isLink ? link?.id : order?.id ?? captured?.order_id
+  const currency = isLink ? link?.currency : order?.currency ?? captured?.currency
+  const amount = isLink ? link?.amount_paid : order?.amount_paid ?? captured?.amount
+  if (!payment.razorpayOrderId || orderId !== payment.razorpayOrderId || currency !== "INR"
+    || (isLink && event !== "payment_link.paid") || (event !== "payment.failed" && amount !== payment.amountInr * 100)) {
+    return NextResponse.json({ received: true })
+  }
+
   if (event === "payment.failed") {
     // Idempotent: only update if still in a pre-failure state
     if (payment.status !== "PAID" && payment.status !== "OFFLINE" && payment.status !== "COMPED") {
-      await prisma.payment.update({
-        where: { id: payment.id },
+      await prisma.payment.updateMany({
+        where: { id: payment.id, razorpayOrderId: payment.razorpayOrderId, status: { notIn: ["PAID", "OFFLINE", "COMPED"] } },
         data: { status: "FAILED" },
       })
     }
@@ -113,7 +131,7 @@ export async function POST(req: NextRequest) {
 
   const confirmed = await prisma.$transaction(async (tx) => {
     const { count } = await tx.payment.updateMany({
-      where: { id: payment.id, status: { notIn: ["PAID", "OFFLINE", "COMPED"] } },
+      where: { id: payment.id, razorpayOrderId: payment.razorpayOrderId, status: { notIn: ["PAID", "OFFLINE", "COMPED"] } },
       data: {
         status: "PAID",
         confirmedAt: new Date(),

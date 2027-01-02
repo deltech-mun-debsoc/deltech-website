@@ -76,6 +76,7 @@ export async function GET(req: NextRequest) {
       status: { in: ["ALLOTTED", "PAYMENT_SENT"] },
       payment: {
         status: { in: ["PENDING", "SENT", "FAILED"] },
+        proofSubmittedAt: null,
       },
       NOT: {
         emailLogs: {
