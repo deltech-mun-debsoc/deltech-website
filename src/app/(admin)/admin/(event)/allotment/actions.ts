@@ -375,6 +375,10 @@ export async function revokeAllotment(input: {
   })
   if (!current) return { success: false, error: "This allotment has changed. Refresh and try again." }
 
+  if (!["REGISTERED", "ALLOTTED", "PAYMENT_SENT", "CONFIRMED"].includes(current.delegate.status)) {
+    return { success: false, error: "This delegate’s application is no longer eligible for release." }
+  }
+
   const payment = current.delegate.payment
   if (payment && ["PAID", "OFFLINE", "COMPED"].includes(payment.status)) {
     return { success: false, error: "This fee has been settled. Resolve the payment before releasing the seat." }

@@ -69,9 +69,9 @@ import { delegateFacingStatus } from "../src/lib/status-labels"
   const sent = { emailSentAt: "2026-10-01T00:00:00Z" }
   const draft = { emailSentAt: null }
   assert.equal(stageOf({ status: "CONFIRMED", allotment: null }).label, "Accepted, needs a seat")
-  assert.equal(stageOf({ status: "CONFIRMED", allotment: draft }).label, "Accepted, seat not sent")
+  assert.equal(stageOf({ status: "CONFIRMED", allotment: draft }).label, "Allotted · draft")
   assert.equal(stageOf({ status: "CONFIRMED", allotment: sent }).label, "Confirmed")
-  assert.equal(stageOf({ status: "REGISTERED", allotment: draft }).label, "Seat drafted")
+  assert.equal(stageOf({ status: "REGISTERED", allotment: draft }).label, "Allotted · draft")
   assert.equal(stageOf({ status: "REGISTERED", allotment: null }).label, "Waiting")
 
   assert.equal(delegateFacingStatus("CONFIRMED", null), "ACCEPTED", "a delegate is never told Confirmed without a seat")

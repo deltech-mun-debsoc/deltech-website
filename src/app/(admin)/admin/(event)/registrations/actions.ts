@@ -457,24 +457,40 @@ export async function regeneratePaymentLink(
       email: delegate.email,
     })
     const content = await import("@/lib/settings").then((m) => m.getContent())
-    await prisma.payment.upsert({
-      where: { delegateId },
-      create: {
-        delegateId,
-        provider: content.paymentProvider,
-        amountInr,
-        status: "SENT",
-        paymentLink: link,
-        ...(orderId ? { razorpayOrderId: orderId } : {}),
-      },
-      update: {
-        provider: content.paymentProvider,
-        status: "SENT",
-        paymentLink: link,
-        razorpayOrderId: orderId ?? null,
-      },
-    })
-    await prisma.delegate.update({ where: { id: delegateId }, data: { status: "PAYMENT_SENT" } })
+    const data = {
+      provider: content.paymentProvider,
+      amountInr,
+      status: "SENT" as const,
+      paymentLink: link,
+      razorpayOrderId: orderId ?? null,
+    }
+    try {
+      await prisma.$transaction(async (tx) => {
+        if (delegate.payment) {
+          const updated = await tx.payment.updateMany({
+            where: {
+              id: delegate.payment.id, razorpayOrderId: delegate.payment.razorpayOrderId,
+              proofSubmittedAt: null, status: { in: ["PENDING", "SENT", "FAILED"] },
+            },
+            data,
+          })
+          if (!updated.count) throw new Error("PAYMENT_CHANGED")
+        } else {
+          await tx.payment.create({ data: { delegateId, ...data } })
+        }
+        const updated = await tx.delegate.updateMany({
+          where: {
+            id: delegateId, publicToken: delegate.publicToken, status: delegate.status,
+            allotment: { id: delegate.allotment!.id },
+          },
+          data: { status: "PAYMENT_SENT" },
+        })
+        if (!updated.count) throw new Error("ALLOTMENT_CHANGED")
+      })
+    } catch {
+      if (orderId) await new RazorpayProvider().cancelUnpaidLink(orderId).catch(console.error)
+      return { success: false, error: "The payment or allotment changed. Refresh before creating a new link." }
+    }
     await audit(session.user?.email ?? "unknown", "delegate.regeneratePaymentLink", "Delegate", delegateId)
     const updated = await reloadDelegate(delegateId)
     // A draft keeps the link until it is emailed from Allotment. A released
